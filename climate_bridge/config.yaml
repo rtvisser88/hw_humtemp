@@ -1,0 +1,52 @@
+name: Climate Bridge
+version: "0.1.7"
+slug: climate_bridge
+url: https://github.com/rtvisser88/hw_humtemp
+description: "Onafhankelijke koppeling voor temperatuur en luchtvochtigheid via HomeWizard Energy Web."
+arch: [amd64, aarch64]
+startup: application
+boot: manual
+init: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:thermometer-water
+options:
+  hw_user: ""
+  hw_password: ""
+  device_id: ""
+  device_name: "Klimaat"
+  device_model: "HWE-TMP-11"
+  timezone: "Europe/Amsterdam"
+  interval_seconds: 300
+  max_age_minutes: 90
+  scan_minutes: 30
+  publish: false
+  mqtt_host: core-mosquitto
+  mqtt_port: 1883
+  mqtt_tls: false
+  mqtt_user: ""
+  mqtt_password: ""
+  mqtt_base: ""
+  discovery_prefix: homeassistant
+  history_entity: ""
+  migration_profile: ''
+schema:
+  hw_user: str
+  hw_password: password
+  device_id: str?
+  device_name: str
+  device_model: str
+  timezone: str
+  interval_seconds: int(300,3600)
+  max_age_minutes: int(10,360)
+  scan_minutes: int(5,180)
+  publish: bool
+  mqtt_host: str
+  mqtt_port: int(1,65535)
+  mqtt_tls: bool
+  mqtt_user: str?
+  mqtt_password: password?
+  mqtt_base: str?
+  discovery_prefix: str
+  history_entity: str?
+  migration_profile: str?

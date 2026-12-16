@@ -1,0 +1,60 @@
+configuration:
+  hw_user:
+    name: HomeWizard-account
+    description: Gebruik het e-mailadres waarmee je zelf op hwenergy.app inlogt.
+  hw_password:
+    name: HomeWizard-wachtwoord
+    description: Vul het wachtwoord van hetzelfde account in. Test het eerst op hwenergy.app.
+  device_id:
+    name: Meter-ID
+    description: Laat leeg bij één meter. Bij meerdere meters vind je de 12 tekens in de grafieknaam op hwenergy.app. Zie stap 2.
+  device_name:
+    name: Naam van de meter
+    description: Kies zelf een herkenbare naam, bijvoorbeeld Woonkamer. Dit is de apparaatnaam in MQTT.
+  device_model:
+    name: Model
+    description: Lees de modelcode van het etiket of de apparaatdetails. HWE-TMP-11 is het standaardmodel.
+  timezone:
+    name: Tijdzone
+    description: Neem de tijdzone over uit Instellingen → Systeem → Algemeen. Voor Nederland is dit Europe/Amsterdam.
+  interval_seconds:
+    name: Pauze tussen rondes
+    description: 300 seconden is vijf minuten na afloop van elke ronde. Kies 300 tot 3600.
+  max_age_minutes:
+    name: Maximale leeftijd
+    description: Na 90 minuten vervalt een oud meetpaar. Kies 10 tot 360 minuten en houd rekening met vertraagde uploads.
+  scan_minutes:
+    name: Volledige scan van vandaag
+    description: De app scant standaard na minstens 30 minuten opnieuw de hele dag. Kies 5 tot 180 minuten.
+  publish:
+    name: Via MQTT publiceren
+    description: Laat uit tijdens de eerste test. Zet aan zodra de broker en de gebruiker werken.
+  mqtt_host:
+    name: Adres van de broker
+    description: Gebruik core-mosquitto voor de officiële Mosquitto-app. Neem anders de hostnaam uit je brokerinstellingen, zonder protocol of
+      poort.
+  mqtt_port:
+    name: MQTT-poort
+    description: De interne broker gebruikt normaal 1883. Controleer bij een externe broker welke poort er is ingesteld, vaak 8883 bij TLS.
+  mqtt_tls:
+    name: TLS gebruiken
+    description: Laat uit voor de standaard interne verbinding. Zet aan als je broker TLS met een vertrouwd certificaat gebruikt.
+  mqtt_user:
+    name: MQTT-gebruikersnaam
+    description: Gebruik de aanmeldnaam van een aparte brokergebruiker. Zie stap 4 voor het aanmaken.
+  mqtt_password:
+    name: MQTT-wachtwoord
+    description: Vul het wachtwoord van de brokergebruiker in. Deel het nooit in een foutmelding.
+  mqtt_base:
+    name: Basistopic
+    description: Laat leeg voor een automatisch topic per meter. Wijzig dit alleen als je een eigen topic nodig hebt, bijvoorbeeld woning/klimaat.
+  discovery_prefix:
+    name: MQTT Discovery-prefix
+    description: Gebruik homeassistant tenzij je bij de MQTT-integratie zelf een ander prefix hebt ingesteld.
+  history_entity:
+    name: Historie-entiteit
+    description: Laat leeg voor een automatische naam. Bij eerste registratie kun je zelf sensor.woonkamer_daghistorie kiezen. Controleer de werkelijke
+      ID onder Entiteiten.
+  migration_profile:
+    name: Overstapcode
+    description: Alleen voor de overstap vanaf de lokale versie. Kopieer de code uit de oude webinterface. Laat anders leeg.

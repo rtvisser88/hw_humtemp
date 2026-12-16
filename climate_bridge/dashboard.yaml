@@ -1,0 +1,48 @@
+type: vertical-stack
+cards:
+  - type: custom:apexcharts-card
+    header:
+      show: true
+      title: Temperatuur
+    graph_span: 48h
+    span:
+      start: day
+      offset: "-1d"
+    now:
+      show: true
+      label: Nu
+    series:
+      - entity: sensor.klimaat_daghistorie
+        name: Temperatuur
+        unit: °C
+        color: "#f08c38"
+        stroke_width: 2
+        curve: straight
+        extend_to: false
+        data_generator: |
+          const p = entity.attributes.temperature || [];
+          return p.flatMap(([t,v],i) =>
+            i && t-p[i-1][0]>600000 ? [[t-1,null],[t,v]] : [[t,v]]);
+  - type: custom:apexcharts-card
+    header:
+      show: true
+      title: Luchtvochtigheid
+    graph_span: 48h
+    span:
+      start: day
+      offset: "-1d"
+    now:
+      show: true
+      label: Nu
+    series:
+      - entity: sensor.klimaat_daghistorie
+        name: Luchtvochtigheid
+        unit: "%"
+        color: "#30afde"
+        stroke_width: 2
+        curve: straight
+        extend_to: false
+        data_generator: |
+          const p = entity.attributes.humidity || [];
+          return p.flatMap(([t,v],i) =>
+            i && t-p[i-1][0]>600000 ? [[t-1,null],[t,v]] : [[t,v]]);

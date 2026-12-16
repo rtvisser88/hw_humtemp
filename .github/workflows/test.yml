@@ -1,0 +1,11 @@
+name: Test app
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t climate-test climate_bridge
+      - run: docker run --rm --user climate --network none -v "$PWD:/repo:ro" -w /repo climate-test python -B -m unittest discover -s tests -v

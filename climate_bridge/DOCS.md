@@ -1,0 +1,126 @@
+# Climate Bridge 0.1.7
+
+Met deze app kun je de temperatuur en luchtvochtigheid van één HomeWizard-meter in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont afbeeldingen van gisteren. Via MQTT krijg je daarnaast twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
+
+**Heb je de lokale versie al?** Lees eerst ‘Overstappen’ onderaan. Laat de twee versies nooit tegelijk publiceren voor dezelfde meter.
+
+## 1. Controleer eerst de bron
+
+1. Open [HomeWizard Energy Web](https://hwenergy.app/) en log in met je eigen account. Controleer of je toegang hebt tot de juiste woning.
+2. Open het overzicht en kies **Dag**. Controleer of de temperatuur én de luchtvochtigheid van dezelfde meter als grafiek in het overzicht staan. Voeg ontbrekende grafieken toe via de bediening van het overzicht.
+3. Tik op de grafieken en noteer de tijd en de waarde van de laatste meting. Controleer ook de vorige dag met de pijl links van de datum. Als de webpagina geen punten toont, kan Climate Bridge die niet overnemen.
+4. Gebruik een Nederlands of Engels overzicht. De app herkent Vandaag, Gisteren, Today en Yesterday. Bij meerdere woningen moet de juiste woning na inloggen automatisch openen.
+
+## 2. Installeer de app en kies de meter
+
+1. Gebruik Home Assistant met Supervisor en de appwinkel op amd64 of aarch64. Open **Instellingen → Apps → Appwinkel → ⋮ → Repositories**. Plak `https://github.com/rtvisser88/hw_humtemp` en kies **Toevoegen**. Sla deze stap over als de app al geïnstalleerd is.
+2. Zoek **Climate Bridge**, kies **Installeren** en open **Configuratie**. De eerste installatie bouwt de container en kan enkele minuten duren.
+3. Vul je HomeWizard-account en wachtwoord in. Kies een naam voor de ruimte. Laat publiceren uit. Heb je één meter met beide grafieken, laat de meter-ID dan leeg.
+4. Bij meerdere meters open je hwenergy.app op een computer. Kies met de rechtermuisknop op de juiste grafiek **Inspecteren**. Zoek in **Elements** of **Inspector** naar `thermohygrometer_`. Bekijk het attribuut `src` van het bijbehorende iframe. Bij `thermohygrometer_a1b2c3d4e5f6_temperature.html` vul je alleen `a1b2c3d4e5f6` in. Controleer of dezelfde code bij de luchtvochtigheid staat. Het voorbeeld is fictief.
+5. Kies **Opslaan**. Gebruik **Info → Starten** of **Herstarten** als de app al draait. Na iedere wijziging van de opties moet de app opnieuw starten.
+
+## 3. Test zonder MQTT
+
+Open **Logboek** en wacht de eerste ronde af. Die kan enkele minuten duren. Controleer de regels met *Dagscan*, *Meettijd* en *Historie-entiteit*. Vergelijk de temperatuur, luchtvochtigheid en vooral het tijdstip met stap 1. De app combineert alleen metingen met dezelfde tijd. Een meetpunt van gisteren kan rond middernacht tijdelijk het laatste geldige punt zijn.
+
+Open **Info → Webinterface openen**. Hier vind je na een geslaagde scan de afbeeldingen van gisteren en een dashboardvoorbeeld. De uitlezing zelf vereist geen MQTT. Ga verder voor de drie entiteiten in Home Assistant.
+
+## 4. Verbind MQTT
+
+1. Werkt MQTT al voor andere apparaten? Gebruik dezelfde broker. Laat de bestaande gebruikers en de instellingen van andere apparaten intact.
+2. Nog geen broker? Installeer via **Instellingen → Apps → Appwinkel** de officiële **Mosquitto broker**. Start deze en zet automatisch starten aan.
+3. Ga naar **Instellingen → Apparaten & diensten → Integraties**. Configureer de ontdekte MQTT-integratie of voeg **MQTT** toe. Zorg dat deze met dezelfde broker is verbonden en dat MQTT Discovery actief is.
+4. Bij de officiële Mosquitto-app kun je een aparte Home Assistant-gebruiker aanmaken via **Instellingen → Personen → Gebruikers**. Zet zo nodig de geavanceerde modus in je profiel aan. Kies bijvoorbeeld `climate_mqtt`, geef geen beheerdersrechten en bewaar het wachtwoord. Gebruik de inlognaam. De namen `homeassistant` en `addons` zijn gereserveerd. Bij een eigen broker maak je de gebruiker daar aan en geef je schrijfrechten op het basistopic en de discovery-topics.
+5. Ga terug naar **Climate Bridge → Configuratie**. Vul de MQTT-gebruikersnaam en het bijbehorende wachtwoord in. Voor de interne Mosquitto-app laat je `core-mosquitto`, poort `1883` en TLS uit staan. Gebruik bij een externe broker de beveiligde verbinding en poort die de beheerder opgeeft.
+6. Zet **Via MQTT publiceren** aan, sla op en herstart. Zoek naar *Daghistorie verzonden* en *MQTT verzonden* in het logboek.
+
+## 5. Controleer het resultaat en voeg een dashboard toe
+
+1. Open **Instellingen → Apparaten & diensten → MQTT → Apparaten** en zoek de ingestelde apparaatnaam. Controleer **Temperatuur**, **Luchtvochtigheid** en **Daghistorie**. Zet daarna desgewenst automatisch starten voor Climate Bridge aan.
+2. De waarde van Daghistorie is het totale aantal gevonden punten van beide reeksen. Onder **Ontwikkelaarshulpmiddelen → Toestanden** vind je bij die sensor de attributen `temperature` en `humidity`. De tijdstippen zijn uitgedrukt in milliseconden sinds 1970. De gewone geschiedenis van de twee actuele sensoren begint bij ontvangst.
+3. Voor de interactieve grafieken installeer je [HACS](https://www.hacs.xyz/docs/use/download/download/) als het nog ontbreekt. Zoek binnen HACS naar **ApexCharts Card**, download de kaart en vernieuw je browser of sluit de mobiele app en open hem opnieuw.
+4. Open de webinterface van Climate Bridge. Klap **Dashboardkaart** open en kopieer de YAML. Kies op je eigen dashboard **Bewerken → Kaart toevoegen → Handmatig**, plak de YAML en sla op. Controleer in beide reeksen de entiteits-ID. Bij een eerder hernoemde sensor kan deze afwijken van de voorgestelde ID.
+5. De tijdas begint gisteren om middernacht en beslaat 48 uur. Het resterende deel van vandaag is leeg. Rond een klokwisseling kan de tijdas een uur afwijken. Dubbelzinnige lokale tijden worden overgeslagen. De app tekent alleen gevonden punten. Een volledige dag met metingen om de vijf minuten heeft normaal 288 punten per reeks.
+
+## Alle opties
+
+**HomeWizard-account** (`hw_user`)  
+Gebruik het e-mailadres waarmee je zelf op hwenergy.app inlogt.
+
+**HomeWizard-wachtwoord** (`hw_password`)  
+Vul het wachtwoord van hetzelfde account in. Test het eerst op hwenergy.app.
+
+**Meter-ID** (`device_id`)  
+Laat leeg bij één meter. Bij meerdere meters vind je de 12 tekens in de grafieknaam op hwenergy.app. Zie stap 2.
+
+**Naam van de meter** (`device_name`)  
+Kies zelf een herkenbare naam, bijvoorbeeld Woonkamer. Dit is de apparaatnaam in MQTT.
+
+**Model** (`device_model`)  
+Lees de modelcode van het etiket of de apparaatdetails. HWE-TMP-11 is het standaardmodel.
+
+**Tijdzone** (`timezone`)  
+Neem de tijdzone over uit Instellingen → Systeem → Algemeen. Voor Nederland is dit Europe/Amsterdam.
+
+**Pauze tussen rondes** (`interval_seconds`)  
+300 seconden is vijf minuten na afloop van elke ronde. Kies 300 tot 3600.
+
+**Maximale leeftijd** (`max_age_minutes`)  
+Na 90 minuten vervalt een oud meetpaar. Kies 10 tot 360 minuten en houd rekening met vertraagde uploads.
+
+**Volledige scan van vandaag** (`scan_minutes`)  
+De app scant standaard na minstens 30 minuten opnieuw de hele dag. Kies 5 tot 180 minuten.
+
+**Via MQTT publiceren** (`publish`)  
+Laat uit tijdens de eerste test. Zet aan zodra de broker en de gebruiker werken.
+
+**Adres van de broker** (`mqtt_host`)  
+Gebruik core-mosquitto voor de officiële Mosquitto-app. Neem anders de hostnaam uit je brokerinstellingen, zonder protocol of poort.
+
+**MQTT-poort** (`mqtt_port`)  
+De interne broker gebruikt normaal 1883. Controleer bij een externe broker welke poort er is ingesteld, vaak 8883 bij TLS.
+
+**TLS gebruiken** (`mqtt_tls`)  
+Laat uit voor de standaard interne verbinding. Zet aan als je broker TLS met een vertrouwd certificaat gebruikt.
+
+**MQTT-gebruikersnaam** (`mqtt_user`)  
+Gebruik de aanmeldnaam van een aparte brokergebruiker. Zie stap 4 voor het aanmaken.
+
+**MQTT-wachtwoord** (`mqtt_password`)  
+Vul het wachtwoord van de brokergebruiker in. Deel het nooit in een foutmelding.
+
+**Basistopic** (`mqtt_base`)  
+Laat leeg voor een automatisch topic per meter. Wijzig dit alleen als je een eigen topic nodig hebt, bijvoorbeeld woning/klimaat.
+
+**MQTT Discovery-prefix** (`discovery_prefix`)  
+Gebruik homeassistant tenzij je bij de MQTT-integratie zelf een ander prefix hebt ingesteld.
+
+**Historie-entiteit** (`history_entity`)  
+Laat leeg voor een automatische naam. Bij eerste registratie kun je zelf sensor.woonkamer_daghistorie kiezen. Controleer de werkelijke ID onder Entiteiten.
+
+**Overstapcode** (`migration_profile`)  
+Alleen voor de overstap vanaf de lokale versie. Kopieer de code uit de oude webinterface. Laat anders leeg.
+
+## Overstappen vanaf de lokale versie
+
+Maak eerst een Home Assistant-back-up inclusief de lokale app. Werk de lokale installatie bij naar 0.1.7 met het persoonlijke updatebestand. Open de lokale webinterface en kopieer de **Overstapcode**. De code bevat een meter-ID, MQTT-identificatie en apparaatinstellingen. Houd de code privé. Er staan geen wachtwoorden in.
+
+Installeer daarna de GitHub-versie als tweede app. Laat deze nog uit. Neem de instellingen uit de lokale configuratie over en vul ook de overstapcode in. Neem de bestaande MQTT-basis en historie-ID over als die expliciet zijn ingesteld. Stop de lokale app, zet automatisch starten en watchdog daarvan uit en start pas daarna de nieuwe app. Vergelijk de sensor-ID’s en de laatste meettijd. Controleer of je bestaande dashboard blijft werken. Laat de oude installatie gestopt staan totdat alles is gecontroleerd.
+
+De nieuwe installatie heeft eigen opslag en leest de twee dagen opnieuw uit. Bestanden in de oude app worden niet gekopieerd. Ga bij problemen terug door de GitHub-app te stoppen, automatisch starten en watchdog daarvan uit te zetten en de lokale app weer te starten.
+
+## Problemen oplossen
+
+- **Geen grafiekpaar** — Controleer de woning, beide daggrafieken en de meter-ID. De modelcode is geen meter-ID.
+- **Aanmelding niet bevestigd** — Test de aanmelding op hwenergy.app en herstart daarna de app. Extra interactieve verificatiestappen worden niet ondersteund.
+- **Geen recent meetpaar** — Vergelijk de tijden in beide grafieken. Vaker pollen maakt de brongegevens niet actueler.
+- **Not authorized** — Controleer de MQTT-inlognaam, het wachtwoord, de broker en de rechten. Controleer het Mosquitto-logboek.
+- **Geen sensoren** — Controleer publiceren, de MQTT-integratie en de discovery-prefix. Wacht tot de eerste uitleesronde is voltooid.
+- **Geen grafiek van gisteren** — Kijk of beide regels *Daggrafiek opgeslagen* voorkomen. De datumknoppen of grafiekopmaak kunnen bij HomeWizard veranderen.
+- **Custom element doesn't exist** — Controleer of ApexCharts Card is geladen. Vernieuw de pagina. Bij een lege kaart controleer je de werkelijke historie-ID en beide attributen.
+
+## Privacy en ondersteuning
+
+De app bewaart metingen en afbeeldingen lokaal. MQTT bewaart de laatste configuratie en historie als retained berichten. Home Assistant kan ontvangen gegevens langer bewaren. Houd logboeken, codes en back-ups privé. Plaats bij een probleem in [GitHub Issues](https://github.com/rtvisser88/hw_humtemp/issues) alleen de versie, de foutmelding en de stappen om het probleem te reproduceren. Verwijder eerst identificerende gegevens.
+
+Onafhankelijk project onder de MIT-licentie. Controleer voor gebruik de voorwaarden van HomeWizard. De webinterface kan veranderen en de app garandeert geen volledige uitlezing.
