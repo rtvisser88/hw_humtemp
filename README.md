@@ -4,20 +4,20 @@
 
 Onafhankelijke Home Assistant-app voor één HomeWizard temperatuur- en luchtvochtigheidsmeter. Chromium leest de zichtbare daggrafieken op hwenergy.app. De app kan actuele waarden en de gevonden meetpunten van gisteren en vandaag via MQTT aanbieden.
 
+> **Disclaimer** — Climate Bridge is een onafhankelijk hobbyproject voor privégebruik. Voor commerciële exploitatie van HomeWizard-producten of -diensten is [schriftelijke toestemming van HomeWizard](https://www.homewizard.com/nl/gebruikersovereenkomst/) vereist. Gebruik is op eigen risico. De maker sluit aansprakelijkheid uit voor zover de wet dat toestaat.
+
 ## Installatie
 
 [![Voeg Climate Bridge toe aan Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Frtvisser88%2Fhw_humtemp)
 
 Klik op de knop om deze repository toe te voegen. Voor handmatige installatie gebruik je `https://github.com/rtvisser88/hw_humtemp`. Home Assistant moet de repository kunnen lezen.
 
-
-
 1. Voeg bij handmatige installatie de GitHub-URL van deze repository toe onder Instellingen → Apps → Appwinkel → ⋮ → Repositories.
 2. Installeer Climate Bridge en vul de HomeWizard-gegevens in op het tabblad Configuratie.
 3. Start met publiceren uit. Controleer in het logboek of de juiste meter wordt uitgelezen.
 4. Configureer MQTT en schakel publiceren in. Zie [instellingen en dashboard](climate_bridge/DOCS.md).
 
-De webinterface is experimenteel. Wijzigingen bij HomeWizard kunnen de uitlezing onderbreken. Er is geen garantie dat ieder meetpunt wordt gevonden. Controleer de voorwaarden van de dienst voordat je de app gebruikt. Deze app is niet ontwikkeld of ondersteund door HomeWizard.
+HomeWizard ontwikkelt of ondersteunt deze app niet. De uitlezing via de webinterface is experimenteel. Wijzigingen bij HomeWizard kunnen de uitlezing onderbreken. Er is geen garantie dat ieder meetpunt wordt gevonden.
 
 ## Ontwikkeling
 
