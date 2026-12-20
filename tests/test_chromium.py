@@ -33,7 +33,7 @@ class BrowserTest(unittest.TestCase):
                     v=val[int(keys[1] in url)]
                     html=f"""<canvas width="36" height="80" id="chart"></canvas><div id="chartjs-tooltip"></div>
                     <script>window.day='Today';document.querySelector('canvas').onmousemove=()=>document.querySelector('div').innerText=window.day+' 00:00 {v}'</script>"""
-                route.fulfill(content_type='text/html',body=html)
+                route.fulfill(content_type='text/html; charset=utf-8',body=html)
             page.route('**/*',mock)
             page.goto(b.URL)
             known={}
