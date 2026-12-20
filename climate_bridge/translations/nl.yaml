@@ -5,11 +5,14 @@ configuration:
   hw_password:
     name: HomeWizard-wachtwoord
     description: Vul het wachtwoord van hetzelfde account in. Test het eerst op hwenergy.app.
+  all_meters:
+    name: Alle meters
+    description: Schakel in voor alle meters met beide daggrafieken in hetzelfde overzicht. Laat uit om één meter te volgen.
   device_id:
     name: Meter-ID
-    description: Laat leeg bij één meter. Bij meerdere meters vind je de 12 tekens in de grafieknaam op hwenergy.app. Zie stap 2.
+    description: Met Alle meters aan is dit de optionele hoofdmeter. Anders kies je hier één meter als er meerdere zijn. Zie stap 2.
   device_name:
-    name: Naam van de meter
+    name: Naam van de hoofdmeter
     description: Kies zelf een herkenbare naam, bijvoorbeeld Woonkamer. Dit is de apparaatnaam in MQTT.
   device_model:
     name: Model

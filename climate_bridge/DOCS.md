@@ -1,8 +1,18 @@
-# Climate Bridge 0.1.7
+# Climate Bridge 0.1.8
 
-Met deze app kun je de temperatuur en luchtvochtigheid van één HomeWizard-meter in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont afbeeldingen van gisteren. Via MQTT krijg je daarnaast twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
+Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont afbeeldingen van gisteren. Via MQTT krijg je per meter twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
 
 **Heb je de lokale versie al?** Lees eerst ‘Overstappen’ onderaan. Laat de twee versies nooit tegelijk publiceren voor dezelfde meter.
+
+## Meerdere meters en update vanaf 0.1.7
+
+1. Werk de bestaande GitHub-app bij en behoud je instellingen. **Alle meters** staat standaard uit. Met één meter hoef je niets te wijzigen.
+2. Voeg voor elke meter beide daggrafieken toe aan hetzelfde woningoverzicht. Stop eventuele andere bridges die dezelfde meters publiceren. De app kan alle volledige grafiekparen op dit overzicht uitlezen, ook later toegevoegde meters.
+3. Zet **Alle meters** aan, sla op en herstart. Laat een bestaande **Meter-ID** of overstapcode staan. Die wijst de hoofdmeter aan. Zonder ID kiest de app de enige eerder opgeslagen meter, of bij een nieuwe installatie de eerste ID in alfabetische volgorde. De app onthoudt die keuze. Vul bij twijfel vooraf de ID van de oorspronkelijke meter in.
+4. Alleen de hoofdmeter gebruikt de ingestelde naam, het aangepaste basistopic, de historie-ID en eventuele overstapcode. Andere meters heten *Klimaat* met de laatste zes tekens van hun ID. Je kunt ze in Home Assistant hernoemen. Bij een eigen broker moet de gebruiker ook op `climate_bridge_<meter-id>/#` kunnen schrijven.
+5. Controleer per meter de logregels en de drie sensoren uit stap 5. Kopieer de kaart onder de juiste meter in de webinterface. Een volledige scan duurt langer naarmate er meer grafieken zijn. De pauze begint na de ronde.
+
+Ontbreekt een meter? Bekijk of beide daggrafieken zichtbaar zijn. Zie je alleen daghistorie? Controleer of beide grafieken een recent punt met **dezelfde meettijd** hebben. Een ontbrekend meetpaar blokkeert de andere meters niet. Als je een meter verwijdert uit het overzicht, kunnen oude MQTT-entiteiten en historie zichtbaar blijven.
 
 ## 1. Controleer eerst de bron
 
@@ -16,7 +26,7 @@ Met deze app kun je de temperatuur en luchtvochtigheid van één HomeWizard-mete
 1. Gebruik Home Assistant met Supervisor en de appwinkel op amd64 of aarch64. Open **Instellingen → Apps → Appwinkel → ⋮ → Repositories**. Plak `https://github.com/rtvisser88/hw_humtemp` en kies **Toevoegen**. Sla deze stap over als de app al geïnstalleerd is.
 2. Zoek **Climate Bridge**, kies **Installeren** en open **Configuratie**. De eerste installatie bouwt de container en kan enkele minuten duren.
 3. Vul je HomeWizard-account en wachtwoord in. Kies een naam voor de ruimte. Laat publiceren uit. Heb je één meter met beide grafieken, laat de meter-ID dan leeg.
-4. Bij meerdere meters open je hwenergy.app op een computer. Kies met de rechtermuisknop op de juiste grafiek **Inspecteren**. Zoek in **Elements** of **Inspector** naar `thermohygrometer_`. Bekijk het attribuut `src` van het bijbehorende iframe. Bij `thermohygrometer_a1b2c3d4e5f6_temperature.html` vul je alleen `a1b2c3d4e5f6` in. Controleer of dezelfde code bij de luchtvochtigheid staat. Het voorbeeld is fictief.
+4. Voor automatische detectie zet je **Alle meters** aan. Wil je zelf een meter-ID kiezen, open dan hwenergy.app op een computer. Kies met de rechtermuisknop op de juiste grafiek **Inspecteren**. Zoek in **Elements** of **Inspector** naar `thermohygrometer_`. Bekijk het attribuut `src` van het bijbehorende iframe. Bij `thermohygrometer_a1b2c3d4e5f6_temperature.html` vul je alleen `a1b2c3d4e5f6` in. Controleer of dezelfde code bij de luchtvochtigheid staat. Het voorbeeld is fictief.
 5. Kies **Opslaan**. Gebruik **Info → Starten** of **Herstarten** als de app al draait. Na iedere wijziging van de opties moet de app opnieuw starten.
 
 ## 3. Test zonder MQTT
@@ -50,10 +60,14 @@ Gebruik het e-mailadres waarmee je zelf op hwenergy.app inlogt.
 **HomeWizard-wachtwoord** (`hw_password`)  
 Vul het wachtwoord van hetzelfde account in. Test het eerst op hwenergy.app.
 
-**Meter-ID** (`device_id`)  
-Laat leeg bij één meter. Bij meerdere meters vind je de 12 tekens in de grafieknaam op hwenergy.app. Zie stap 2.
+**Alle meters** (`all_meters`)
 
-**Naam van de meter** (`device_name`)  
+Schakel in voor alle meters met beide daggrafieken in hetzelfde overzicht. Laat uit om één meter te volgen.
+
+**Meter-ID** (`device_id`)  
+Met Alle meters aan is dit de optionele hoofdmeter. Anders kies je hier één meter als er meerdere zijn. Zie stap 2.
+
+**Naam van de hoofdmeter** (`device_name`)
 Kies zelf een herkenbare naam, bijvoorbeeld Woonkamer. Dit is de apparaatnaam in MQTT.
 
 **Model** (`device_model`)  

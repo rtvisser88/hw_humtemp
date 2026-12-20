@@ -1,4 +1,4 @@
-"""Climate Bridge · één geselecteerde meter per installatie."""
+"""Climate Bridge · metingen per meter."""
 import json, os, pwd, re, time, ssl, shutil
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
-DEFAULTS = {'hw_user': '', 'hw_password': '', 'device_id': '', 'device_name': 'Klimaat', 'device_model': 'HWE-TMP-11', 'timezone': 'Europe/Amsterdam', 'interval_seconds': 300, 'max_age_minutes': 90, 'scan_minutes': 30, 'publish': False, 'mqtt_host': 'core-mosquitto', 'mqtt_port': 1883, 'mqtt_tls': False, 'mqtt_user': '', 'mqtt_password': '', 'mqtt_base': '', 'discovery_prefix': 'homeassistant', 'history_entity': '', 'migration_profile': ''}
+DEFAULTS = {'all_meters': False, 'hw_user': '', 'hw_password': '', 'device_id': '', 'device_name': 'Klimaat', 'device_model': 'HWE-TMP-11', 'timezone': 'Europe/Amsterdam', 'interval_seconds': 300, 'max_age_minutes': 90, 'scan_minutes': 30, 'publish': False, 'mqtt_host': 'core-mosquitto', 'mqtt_port': 1883, 'mqtt_tls': False, 'mqtt_user': '', 'mqtt_password': '', 'mqtt_base': '', 'discovery_prefix': 'homeassistant', 'history_entity': '', 'migration_profile': ''}
 URL = "https://hwenergy.app/"
 FIELDS = {"temperature": ("Temperatuur", "°C"), "humidity": ("Luchtvochtigheid", "%")}
 FRAME = re.compile(r"thermohygrometer_([a-f0-9]{12})_(temperature|humidity)\.html", re.I)
@@ -40,24 +40,6 @@ def send(batch):
     mqtt.multiple(batch,hostname=cfg['mqtt_host'],port=cfg['mqtt_port'],
                   auth=dict(username=cfg['mqtt_user'],password=cfg['mqtt_password']),
                   tls={'cert_reqs':ssl.CERT_REQUIRED} if cfg['mqtt_tls'] else None)
-
-def publish(t,temp,vocht):
-    data=dict(temperature=temp,humidity=vocht,meettijd=t.isoformat())
-    remaining=MAX_AGE-int(datetime.now(TZ).timestamp()-t.timestamp())
-    if not 0<remaining<=MAX_AGE:
-        return
-    configs=[]
-    for kind,(label,unit) in FIELDS.items():
-        uid=legacy.get('uids',{}).get(kind,BASE.replace('/','_')+'_'+kind)
-        topic=legacy.get('topics',{}).get(kind,'sensor/'+uid+'/config')
-        discovery=dict(name=label,unique_id=uid,device_class=kind,state_class="measurement",
-            unit_of_measurement=unit,state_topic=BASE+"/state",expire_after=min(INTERVAL*2+300,remaining),
-            value_template="{{ value_json."+kind+" }}",json_attributes_topic=BASE+"/time",device=device)
-        configs.append((prefix+'/'+topic,json.dumps(discovery),1,True))
-    send(configs)
-    time.sleep(1)
-    send([(BASE+'/time',json.dumps(dict(meettijd=data['meettijd'])),1,False),
-          (BASE+'/state',json.dumps(data),1,False)])
 
 def login(page, cfg):
     page.goto(URL, wait_until="domcontentloaded")
@@ -107,13 +89,6 @@ import base64
 def local_date():
     return datetime.now(TZ).date()
 
-def transfer_code():
-    if not legacy or not Path("migration.json").is_file():
-        return ""
-    info = dict(id=DEVICE,base=BASE,uids=legacy["uids"],topics=legacy["topics"],
-                name=cfg["device_name"],entity=entity)
-    return base64.urlsafe_b64encode(json.dumps(info,separators=(",",":")).encode()).decode()
-
 def parse_profile(code):
     try:
         if len(code)>4096:
@@ -133,97 +108,6 @@ def parse_profile(code):
         return m
     except (ValueError,TypeError,KeyError,IndexError):
         raise ValueError("Ongeldige overstapcode. Kopieer de volledige code uit de lokale app.") from None
-
-def dashboard_text():
-    return Path(__file__).with_name("dashboard.yaml").read_text().replace("sensor.klimaat_daghistorie",entity)
-
-def panel():
-    out='<section><h2>Installatie</h2><p>Open in Home Assistant het tabblad Documentatie van Climate Bridge voor alle stappen en instellingen.</p>'
-    out+='<details><summary>Dashboardkaart</summary><p>Kopieer de volledige YAML naar een handmatige kaart. Controleer de geregistreerde sensor-ID.</p><textarea readonly onclick="this.select()" rows="9">'+escape(dashboard_text())+'</textarea></details>'
-    code=transfer_code()
-    if code:
-        out+='<details><summary>Overstapcode</summary><p>Alleen voor de overstap naar je eigen GitHub-app. Kopieer deze privécode en deel hem niet.</p><textarea readonly onclick="this.select()" rows="4">'+escape(code)+'</textarea></details>'
-    return out+'</section>'
-
-class GraphHandler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-    def do_GET(self):
-        if self.client_address[0] != "172.30.32.2":
-            self.send_error(403)
-            return
-        dag = local_date() - timedelta(days=1)
-        html = """<!doctype html><html lang="nl"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Klimaat van gisteren</title>
-<style>body{background:#101820;color:#f5fbff;font:16px system-ui;margin:auto;max-width:900px;padding:20px}
-h1{font-size:26px;margin:6px 0 24px}h2{font-size:18px}small{color:#74d7fa}
-section{padding:10px 16px 18px;background:#1d2b37;border-radius:16px;margin:18px 0}
-img{display:block;width:100%;background:black;border-radius:8px}p{line-height:1.55;color:#c5d4dc}textarea{width:100%;box-sizing:border-box;background:#101820;color:#fff;padding:10px;border:1px solid #74d7fa;border-radius:8px}summary{cursor:pointer;color:#74d7fa;padding:12px 0}details{border-top:1px solid #364d5c}</style>"""
-        logo=Path(__file__).with_name("logo.png")
-        if logo.is_file():
-            html += '<img alt="Climate Bridge" style="float:right;width:58px" src="data:image/png;base64,'+base64.b64encode(logo.read_bytes()).decode()+'">'
-        html += "<small>"+escape(cfg["device_name"])+" · GISTEREN</small><h1>"+dag.strftime("%d-%m-%Y")+"</h1>"
-        for soort, naam in [("temperature","Temperatuur · °C"),("humidity","Luchtvochtigheid · %")]:
-            pad = cache / (str(dag)+"-"+soort+".png")
-            html += "<section><h2>"+naam+"</h2>"
-            if pad.exists():
-                html += '<img alt="'+naam+'" src="data:image/png;base64,'+base64.b64encode(pad.read_bytes()).decode()+'">'
-            else:
-                html += "<p>Nog geen bevestigde grafiek. Controleer het logboek en vernieuw deze pagina.</p>"
-            html += "</section>"
-        data = (html+panel()+"<p>Bron · HomeWizard Energy Web. Dit zijn afbeeldingen van de daggrafieken.</p></html>").encode()
-        self.send_response(200)
-        self.send_header("Content-Type","text/html; charset=utf-8")
-        self.send_header("Cache-Control","no-store")
-        self.send_header("Content-Length",str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-def start_server():
-    server = ThreadingHTTPServer(("0.0.0.0",8099),GraphHandler)
-    Thread(target=server.serve_forever,daemon=True).start()
-
-def read_recent(page, soort, dag, gisteren=False):
-    frame=page.frame_locator(f'iframe[src*="thermohygrometer_{DEVICE}_{soort}.html"]')
-    chart=frame.locator("canvas#chart")
-    chart.scroll_into_view_if_needed(timeout=6000)
-    box=chart.bounding_box()
-    tip=frame.locator("#chartjs-tooltip").first
-    nu=datetime.now(TZ)
-    fractie=(nu.hour*60+nu.minute)/1440
-    pos=[i/100 for i in range(99,83,-1)]
-    if not gisteren:
-        pos += [fractie + i/100 for i in range(5,-19,-1)]
-        pos += [0.002,0.008,0.015,0.025,0.04,0.06,0.08]
-    else:
-        pos += [0.75,0.50,0.25,0.10]
-    punten={}
-    unit=r"°\s*C?" if soort=="temperature" else "%"
-    for x in dict.fromkeys(pos):
-        if not 0 < x < 1:
-            continue
-        chart.hover(position={"x":(box["width"]-2)*x,"y":box["height"]*0.5},timeout=3000)
-        page.wait_for_timeout(170)
-        if not tip.count():
-            continue
-        s=tip.evaluate("""e=>Number(getComputedStyle(e).opacity)>.9 && e.getClientRects().length ? e.innerText : ''""")
-        m=re.fullmatch(r"(Today|Vandaag|Yesterday|Gisteren)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
-        if not m or (m[1].lower() in ("yesterday","gisteren")) != gisteren:
-            continue
-        tijd=nu.replace(year=dag.year,month=dag.month,day=dag.day,hour=int(m[2]),minute=int(m[3]),second=0,microsecond=0)
-        v=float(m[4].replace(",","."))
-        if (-50<=v<=80 if soort=="temperature" else 0<=v<=100):
-            punten[tijd]=v
-    if gisteren and punten and local_date()==dag+timedelta(days=1):
-        page.mouse.move(1,1)
-        page.wait_for_timeout(400)
-        pad=cache/(str(dag)+"-"+soort+".png")
-        tmp=pad.with_suffix(".tmp")
-        tmp.write_bytes(chart.screenshot(type="png",timeout=6000))
-        tmp.replace(pad)
-        print("Daggrafiek opgeslagen",soort,dag)
-    return punten
 
 def navigate(page, terug=False):
     for frame in page.frames:
@@ -282,25 +166,6 @@ def best_pair(temp,vocht,nu,oud=None):
 
 
 
-def read_day(page,soort,dag,gisteren):
-    frame=page.frame_locator(f'iframe[src*="thermohygrometer_{DEVICE}_{soort}.html"]')
-    chart=frame.locator("canvas#chart")
-    chart.scroll_into_view_if_needed(timeout=6000)
-    teksten=chart.evaluate("""async c=>{
-      const r=c.getBoundingClientRect(),data=new Set(),end=Date.now()+42000;
-      const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-      const step=Math.max(0.5,r.width/900);
-      for(let x=1;x<r.width && Date.now()<end;x+=step){
-        c.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,view:window,clientX:r.left+x,clientY:r.top+r.height/2}));
-        await wait(29);
-        const t=document.querySelector('#chartjs-tooltip');
-        if(t && Number(getComputedStyle(t).opacity)>0 && t.getClientRects().length)data.add(t.innerText.trim());
-      }
-      c.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,view:window}));
-      return Array.from(data);
-    }""")
-    return parse_points(teksten,soort,dag,gisteren,datetime.now(TZ))
-
 def parse_points(teksten,soort,dag,gisteren,nu):
     punten={}
     unit=r"°\s*C?" if soort=="temperature" else "%"
@@ -318,161 +183,383 @@ def parse_points(teksten,soort,dag,gisteren,nu):
             punten[t]=v
     return punten
 
-def scan_day(page,soort,dag,gisteren,doel):
-    k=(dag,gisteren,soort)
-    if time.monotonic()-scans.get(k,-100000)<(21600 if gisteren else 60*cfg["scan_minutes"]):
-        return
-    try:
-        extra=read_day(page,soort,dag,gisteren)
-        if local_date()!=dag+timedelta(days=int(gisteren)):
-            return
-        doel.update(extra)
-        if extra:
-            if not gisteren or len(extra)>=270:
-                scans[k]=time.monotonic()
-            print("Dagscan",dag,soort,len(extra),min(extra).strftime("%H:%M"),max(extra).strftime("%H:%M"))
+
+active = ()
+
+
+class Meter:
+    def __init__(self, key, primary):
+        self.key = key
+        self.legacy = legacy if legacy.get('id') == key else {}
+        options = cfg if primary else {}
+        self.base = options.get('mqtt_base') or self.legacy.get('base') or 'climate_bridge_' + key
+        self.name = cfg["device_name"] if primary else "Klimaat " + key[-6:]
+        self.device = dict(identifiers=[self.base], name=self.name,
+                           manufacturer='HomeWizard', model=cfg['device_model'])
+        suffix = key[-6:] if primary else key
+        self.entity = options.get('history_entity') or 'sensor.climate_' + suffix + '_daghistorie'
+        self.cache = ROOT / key
+        self.cache.mkdir(mode=0o700, exist_ok=True)
+        self.load_cache()
+
+    def log(self, *args):
+        print('[' + self.name + ' · ' + self.key[-6:] + ']', *args)
+
+    def publish(self,t,temp,vocht):
+        data=dict(temperature=temp,humidity=vocht,meettijd=t.isoformat())
+        remaining=MAX_AGE-int(datetime.now(TZ).timestamp()-t.timestamp())
+        if not 0<remaining<=MAX_AGE:
+            raise WaitForPair()
+        configs=[]
+        for kind,(label,unit) in FIELDS.items():
+            uid=self.legacy.get('uids',{}).get(kind,self.base.replace('/','_')+'_'+kind)
+            topic=self.legacy.get('topics',{}).get(kind,'sensor/'+uid+'/config')
+            discovery=dict(name=label,unique_id=uid,device_class=kind,state_class="measurement",
+                unit_of_measurement=unit,state_topic=self.base+"/state",expire_after=min(INTERVAL*2+300*max(1,len(active)),remaining),
+                value_template="{{ value_json."+kind+" }}",json_attributes_topic=self.base+"/time",device=self.device)
+            configs.append((cfg['discovery_prefix']+'/'+topic,json.dumps(discovery),1,True))
+        send(configs)
+        time.sleep(1)
+        send([(self.base+'/time',json.dumps(dict(meettijd=data['meettijd'])),1,False),
+              (self.base+'/state',json.dumps(data),1,False)])
+
+    def transfer_code(self):
+        if not self.legacy or not Path("migration.json").is_file():
+            return ""
+        info = dict(id=self.key,base=self.base,uids=self.legacy["uids"],topics=self.legacy["topics"],
+                    name=cfg["device_name"],entity=self.entity)
+        return base64.urlsafe_b64encode(json.dumps(info,separators=(",",":")).encode()).decode()
+
+    def dashboard_text(self):
+        return Path(__file__).with_name("dashboard.yaml").read_text().replace("sensor.klimaat_daghistorie",self.entity)
+
+    def panel(self):
+        out='<section><h2>Installatie</h2><p>Open in Home Assistant het tabblad Documentatie van Climate Bridge voor alle stappen en instellingen.</p>'
+        out+='<details><summary>Dashboardkaart</summary><p>Kopieer de volledige YAML naar een handmatige kaart. Controleer de geregistreerde sensor-ID.</p><textarea readonly onclick="this.select()" rows="9">'+escape(self.dashboard_text())+'</textarea></details>'
+        code=self.transfer_code()
+        if code:
+            out+='<details><summary>Overstapcode</summary><p>Alleen voor de overstap naar je eigen GitHub-app. Kopieer deze privécode en deel hem niet.</p><textarea readonly onclick="this.select()" rows="4">'+escape(code)+'</textarea></details>'
+        return out+'</section>'
+
+    def read_recent(self,page, soort, dag, gisteren=False):
+        frame=page.frame_locator(f'iframe[src*="thermohygrometer_{self.key}_{soort}.html"]')
+        chart=frame.locator("canvas#chart")
+        chart.scroll_into_view_if_needed(timeout=6000)
+        box=chart.bounding_box()
+        tip=frame.locator("#chartjs-tooltip").first
+        nu=datetime.now(TZ)
+        fractie=(nu.hour*60+nu.minute)/1440
+        pos=[i/100 for i in range(99,83,-1)]
+        if not gisteren:
+            pos += [fractie + i/100 for i in range(5,-19,-1)]
+            pos += [0.002,0.008,0.015,0.025,0.04,0.06,0.08]
         else:
-            print("Geen bevestigde punten",dag,soort)
-    except Exception as fout:
-        print("Dagscan",soort,type(fout).__name__)
+            pos += [0.75,0.50,0.25,0.10]
+        punten={}
+        unit=r"°\s*C?" if soort=="temperature" else "%"
+        for x in dict.fromkeys(pos):
+            if not 0 < x < 1:
+                continue
+            chart.hover(position={"x":(box["width"]-2)*x,"y":box["height"]*0.5},timeout=3000)
+            page.wait_for_timeout(170)
+            if not tip.count():
+                continue
+            s=tip.evaluate("""e=>Number(getComputedStyle(e).opacity)>.9 && e.getClientRects().length ? e.innerText : ''""")
+            m=re.fullmatch(r"(Today|Vandaag|Yesterday|Gisteren)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
+            if not m or (m[1].lower() in ("yesterday","gisteren")) != gisteren:
+                continue
+            tijd=nu.replace(year=dag.year,month=dag.month,day=dag.day,hour=int(m[2]),minute=int(m[3]),second=0,microsecond=0)
+            v=float(m[4].replace(",","."))
+            if (-50<=v<=80 if soort=="temperature" else 0<=v<=100):
+                punten[tijd]=v
+        if gisteren and punten and local_date()==dag+timedelta(days=1):
+            page.mouse.move(1,1)
+            page.wait_for_timeout(400)
+            pad=self.cache/(str(dag)+"-"+soort+".png")
+            tmp=pad.with_suffix(".tmp")
+            tmp.write_bytes(chart.screenshot(type="png",timeout=6000))
+            tmp.replace(pad)
+            self.log("Daggrafiek opgeslagen",soort,dag)
+        return punten
 
-def save_history(dag,temp,vocht):
-    global last_sent
-    dagen=[str(dag-timedelta(days=1)),str(dag)]
-    for d in list(history):
-        if d not in dagen:
-            del history[d]
-    for k in list(scans):
-        if str(k[0]) not in dagen:
-            del scans[k]
-    series={}
-    for soort,bron in zip(kinds,(temp,vocht)):
-        for t,v in bron.items():
-            ds=str(t.date())
-            if ds in dagen and t.timestamp()<=datetime.now(TZ).timestamp() and t.utcoffset()==t.replace(fold=1).utcoffset():
-                history.setdefault(ds,{}).setdefault(soort,{})[str(int(t.timestamp()*1000))]=v
-        series[soort]=sorted([int(t),v] for d in dagen for t,v in history.get(d,{}).get(soort,{}).items())
-    payload=json.dumps(series,separators=(",",":"))
-    if payload==last_sent:
-        return
-    tmp=history_file.with_suffix(".tmp")
-    tmp.write_text(json.dumps(history))
-    tmp.replace(history_file)
-    if not cfg.get("publish"):
-        return
-    uid=BASE.replace('/','_')+"_daghistorie"
-    topic=BASE+"/historie"
-    config=dict(name="Daghistorie",unique_id=uid,default_entity_id=entity,
-        state_topic=topic+"/aantal",json_attributes_topic=topic+"/data",
-        device=device)
-    aantal=sum(map(len,series.values()))
-    send([(prefix+"/sensor/"+uid+"/config",json.dumps(config),1,True),
-        (topic+"/data",payload,1,True),(topic+"/aantal",str(aantal),1,True)])
-    last_sent=payload
-    print("Daghistorie verzonden",aantal,"punten")
+    def read_day(self,page,soort,dag,gisteren):
+        frame=page.frame_locator(f'iframe[src*="thermohygrometer_{self.key}_{soort}.html"]')
+        chart=frame.locator("canvas#chart")
+        chart.scroll_into_view_if_needed(timeout=6000)
+        teksten=chart.evaluate("""async c=>{
+          const r=c.getBoundingClientRect(),data=new Set(),end=Date.now()+42000;
+          const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+          const step=Math.max(0.5,r.width/900);
+          for(let x=1;x<r.width && Date.now()<end;x+=step){
+            c.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,view:window,clientX:r.left+x,clientY:r.top+r.height/2}));
+            await wait(29);
+            const t=document.querySelector('#chartjs-tooltip');
+            if(t && Number(getComputedStyle(t).opacity)>0 && t.getClientRects().length)data.add(t.innerText.trim());
+          }
+          c.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,view:window}));
+          return Array.from(data);
+        }""")
+        return parse_points(teksten,soort,dag,gisteren,datetime.now(TZ))
 
-def measure(page):
-    global last_attempt,latest_pair
-    nu=datetime.now(TZ)
-    dag=nu.date()
-    gisteren=dag-timedelta(days=1)
-    temp,vocht={},{}
-    for soort,doel in [("temperature",temp),("humidity",vocht)]:
+    def scan_day(self,page,soort,dag,gisteren,doel):
+        k=(dag,gisteren,soort)
+        if time.monotonic()-self.scans.get(k,-100000)<(21600 if gisteren else 60*cfg["scan_minutes"]):
+            return
         try:
-            doel.update(read_recent(page,soort,dag))
+            extra=self.read_day(page,soort,dag,gisteren)
+            if local_date()!=dag+timedelta(days=int(gisteren)):
+                return
+            doel.update(extra)
+            if extra:
+                if not gisteren or len(extra)>=270:
+                    self.scans[k]=time.monotonic()
+                self.log("Dagscan",dag,soort,len(extra),min(extra).strftime("%H:%M"),max(extra).strftime("%H:%M"))
+            else:
+                self.log("Geen bevestigde punten",dag,soort)
         except Exception as fout:
-            print("Vandaag",soort,type(fout).__name__)
-        scan_day(page,soort,dag,False,doel)
-    if local_date()!=dag:
-        raise WaitForPair()
-    slot=(nu.hour*60+nu.minute)//15
-    gelukt=all((cache/(str(gisteren)+"-"+k+".png")).exists() for k in ("temperature","humidity"))
-    poging=(dag,(slot//24 if slot>=6 and all((gisteren,True,s) in scans for s in kinds) else slot+10) if gelukt else slot+100)
-    if last_attempt!=poging:
-        last_attempt=poging
+            self.log("Dagscan",soort,type(fout).__name__)
+
+    def save_history(self,dag,temp,vocht):
+        dagen=[str(dag-timedelta(days=1)),str(dag)]
+        for d in list(self.history):
+            if d not in dagen:
+                del self.history[d]
+        for k in list(self.scans):
+            if str(k[0]) not in dagen:
+                del self.scans[k]
+        series={}
+        for soort,bron in zip(self.kinds,(temp,vocht)):
+            for t,v in bron.items():
+                ds=str(t.date())
+                if ds in dagen and t.timestamp()<=datetime.now(TZ).timestamp() and t.utcoffset()==t.replace(fold=1).utcoffset():
+                    self.history.setdefault(ds,{}).setdefault(soort,{})[str(int(t.timestamp()*1000))]=v
+            series[soort]=sorted([int(t),v] for d in dagen for t,v in self.history.get(d,{}).get(soort,{}).items())
+        payload=json.dumps(series,separators=(",",":"))
+        if payload==self.last_sent:
+            return
+        tmp=self.history_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.history))
+        tmp.replace(self.history_file)
+        if not cfg.get("publish"):
+            return
+        uid=self.base.replace('/','_')+"_daghistorie"
+        topic=self.base+"/historie"
+        config=dict(name="Daghistorie",unique_id=uid,default_entity_id=self.entity,
+            state_topic=topic+"/aantal",json_attributes_topic=topic+"/data",
+            device=self.device)
+        aantal=sum(map(len,series.values()))
+        send([(cfg['discovery_prefix']+"/sensor/"+uid+"/config",json.dumps(config),1,True),
+            (topic+"/data",payload,1,True),(topic+"/aantal",str(aantal),1,True)])
+        self.last_sent=payload
+        self.log("Daghistorie verzonden",aantal,"punten")
+
+    def load_cache(self):
+        self.last_attempt=None
+        self.latest_file=self.cache/"klimaat-laatste.json"
         try:
-            for pad in cache.glob("????-??-??-*.png"):
-                if re.fullmatch(r"\d{4}-\d\d-\d\d-(temperature|humidity)\.png",pad.name) and pad.name[:10]<str(gisteren):
-                    pad.unlink()
-            gewisseld=navigate(page)
+            tijd014,t014,h014=json.loads(self.latest_file.read_text())
+            self.latest_pair=(datetime.fromisoformat(tijd014),float(t014),float(h014))
+            if self.latest_pair[0].tzinfo is None or not (-50<=self.latest_pair[1]<=80 and 0<=self.latest_pair[2]<=100):
+                self.latest_pair=None
+        except (OSError,ValueError,TypeError):
+            self.latest_pair=None
+
+        self.history_file=self.cache/"klimaat-dagen.json"
+        self.kinds=("temperature","humidity")
+        try:
+            self.history=json.loads(self.history_file.read_text())
+            if not isinstance(self.history,dict):
+                self.history={}
+        except (OSError,ValueError):
+            self.history={}
+        self.last_sent=None
+        self.scans={}
+
+    def finish(self,temp,vocht,dag):
+        try:
+            self.save_history(dag,temp,vocht)
+        except Exception as fout:
+            self.log("Daghistorie mislukt",type(fout).__name__)
+        oud=self.latest_pair
+        self.latest_pair=best_pair(temp,vocht,datetime.now(TZ),self.latest_pair)
+        if not self.latest_pair:
+            raise WaitForPair()
+        if self.latest_pair!=oud:
             try:
-                for soort,doel in [("temperature",temp),("humidity",vocht)]:
-                    try:
-                        doel.update(read_recent(page,soort,gisteren,True))
-                    except Exception as fout:
-                        print("Historie",soort,type(fout).__name__)
-                    scan_day(page,soort,gisteren,True,doel)
-                if not all(any(t.date()==gisteren for t in d) for d in (temp,vocht)):
-                    print("Gisteren niet bevestigd in beide grafieken" if gewisseld else "Knop voor gisteren niet gevonden")
-            finally:
-                if gewisseld and not navigate(page,True):
-                    print("Terug naar vandaag niet bevestigd")
-        except Exception as fout:
-            print("Historie",type(fout).__name__)
-    if local_date()!=dag:
-        raise WaitForPair()
-    try:
-        save_history(dag,temp,vocht)
-    except Exception as fout:
-        print("Daghistorie mislukt",type(fout).__name__)
-    oud=latest_pair
-    latest_pair=best_pair(temp,vocht,datetime.now(TZ),latest_pair)
-    if not latest_pair:
-        raise WaitForPair()
-    if latest_pair!=oud:
+                t,v,h=self.latest_pair
+                tmp=self.latest_file.with_suffix(".tmp")
+                tmp.write_text(json.dumps([t.isoformat(),v,h]))
+                tmp.replace(self.latest_file)
+            except OSError:
+                self.log("Cache niet opgeslagen")
+        return self.latest_pair
+
+
+    def collect(self, page, day, yesterday, points):
+        for kind, target in zip(self.kinds, points):
+            try:
+                target.update(self.read_recent(page, kind, day, yesterday))
+            except Exception as exc:
+                self.log(day, kind, type(exc).__name__)
+            self.scan_day(page, kind, day, yesterday, target)
+
+    def needs_history(self, day):
+        yesterday = day - timedelta(days=1)
+        now = datetime.now(TZ)
+        slot = (now.hour * 60 + now.minute) // 15
+        complete = all((self.cache / f'{yesterday}-{kind}.png').exists()
+                       and (yesterday, True, kind) in self.scans for kind in self.kinds)
+        attempt = (day, slot // 24 if complete and slot >= 6 else slot + 10)
+        if self.last_attempt == attempt:
+            return False
+        self.last_attempt = attempt
+        for path in self.cache.glob('????-??-??-*.png'):
+            if path.name[:10] < str(yesterday):
+                path.unlink(missing_ok=True)
+        return True
+
+    def report(self, points, day):
         try:
-            t,v,h=latest_pair
-            tmp=latest_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps([t.isoformat(),v,h]))
-            tmp.replace(latest_file)
-        except OSError:
-            print("Cache niet opgeslagen")
-    return latest_pair
+            t, temp, h = self.finish(*points, day)
+            self.log('Meettijd', t.isoformat(), 'Temperatuur', temp, 'Luchtvochtigheid', h)
+            if cfg['publish']:
+                self.publish(t, temp, h)
+                self.log('MQTT verzonden')
+        except WaitForPair:
+            self.log('Nog geen recent meetpaar.')
+        except Exception as exc:
+            self.log('Verwerking mislukt', type(exc).__name__)
 
-def load_cache():
-    global last_attempt, latest_file, latest_pair, history_file, kinds, history, last_sent, scans
-    last_attempt=None
-    latest_file=cache/"klimaat-laatste.json"
-    try:
-        tijd014,t014,h014=json.loads(latest_file.read_text())
-        latest_pair=(datetime.fromisoformat(tijd014),float(t014),float(h014))
-        if latest_pair[0].tzinfo is None or not (-50<=latest_pair[1]<=80 and 0<=latest_pair[2]<=100):
-            latest_pair=None
-    except (OSError,ValueError,TypeError):
-        latest_pair=None
 
-    history_file=cache/"klimaat-dagen.json"
-    kinds=("temperature","humidity")
-    try:
-        history=json.loads(history_file.read_text())
-        if not isinstance(history,dict):
-            history={}
-    except (OSError,ValueError):
-        history={}
-    last_sent=None
-    scans={}
+def primary_id():
+    if cfg['device_id']:
+        return cfg['device_id']
+    if cfg['all_meters'] and (ROOT / 'primary.txt').is_file():
+        saved = (ROOT / 'primary.txt').read_text().strip()
+        if re.fullmatch('[a-f0-9]{12}', saved):
+            return saved
+    # Preserve the identity of a single previously configured meter.
+    cached = [p.name for p in ROOT.iterdir() if p.is_dir() and re.fullmatch('[a-f0-9]{12}', p.name)]
+    return cached[0] if cfg["all_meters"] and len(cached) == 1 else None
 
-def select_meter(frames,requested):
-    if requested:
-        if requested not in frames:
-            raise ValueError('Geen grafiekpaar gevonden voor de ingestelde meter.')
-        return requested
-    if len(frames)!=1:
-        raise ValueError('Kies één meter met device_id. Volledige grafiekparen gevonden: '+str(len(frames)))
-    return next(iter(frames))
 
-def prepare(key):
-    global DEVICE,BASE,device,entity,prefix,cache,legacy
-    DEVICE=key
-    if legacy.get('id')!=key or (cfg.get('mqtt_base') and cfg['mqtt_base']!=legacy.get('base')):
-        legacy={}
-    BASE=cfg.get('mqtt_base') or legacy.get('base') or 'climate_bridge_'+key
-    prefix=cfg['discovery_prefix']
-    device=dict(identifiers=[BASE],name=cfg['device_name'],manufacturer='HomeWizard',model=cfg['device_model'])
-    entity=cfg.get('history_entity') or 'sensor.climate_'+key[-6:]+'_daghistorie'
-    cache=ROOT/key
-    cache.mkdir(mode=0o700,exist_ok=True)
-    load_cache()
+def select_meters(frames, primary):
+    if not cfg['all_meters']:
+        if primary:
+            return [primary] if primary in frames else []
+        if len(frames) != 1:
+            print('Kies een meter-ID of zet Alle meters aan.')
+            return []
+    return sorted(frames, key=lambda k: (k != primary, k))
+
+
+def refresh(page, known, primary):
+    global active
+    frames = discover(page)
+    keys = select_meters(frames, primary)
+    if not keys:
+        active = ()
+        print('Geen grafiekpaar gevonden. Controleer het overzicht en de meter-ID.')
+        return primary
+    if not primary:
+        primary = keys[0]
+    if cfg['all_meters'] and not cfg['device_id'] and not (ROOT / 'primary.txt').exists():
+        (ROOT / 'primary.txt').write_text(primary)
+    selected = []
+    if primary not in known and primary not in keys:
+        known[primary] = Meter(primary, True)
+    for key in keys:
+        try:
+            if key not in known:
+                meter = Meter(key, key == primary)
+                if any(m.base.replace('/', '_') == meter.base.replace('/', '_') or
+                       m.entity == meter.entity for m in known.values()):
+                    meter.log('Conflicterend MQTT-topic of historie-ID. Controleer de hoofdinstellingen.')
+                    continue
+                known[key] = meter
+                meter.log('Historie-entiteit', meter.entity)
+            selected.append(known[key])
+        except OSError as exc:
+            print('Opslag mislukt', key[-6:], type(exc).__name__)
+    active = tuple(selected)
+    day = local_date()
+    points = {m: ({}, {}) for m in selected}
+    pending = []
+    for m in selected:
+        if local_date() != day:
+            return primary
+        m.collect(page, day, False, points[m])
+        try:
+            if m.needs_history(day):
+                pending.append(m)
+        except OSError as exc:
+            m.log('Historie', type(exc).__name__)
+    if pending and local_date() == day:
+        try:
+            if navigate(page):
+                for m in pending:
+                    if local_date() != day:
+                        break
+                    m.collect(page, day - timedelta(days=1), True, points[m])
+            else:
+                print('Knop voor gisteren niet gevonden')
+        except Exception as exc:
+            print('Historie', type(exc).__name__)
+        finally:
+            # The next cycle opens the dashboard afresh.
+            try:
+                navigate(page, True)
+            except Exception:
+                print('Terug naar vandaag niet bevestigd')
+    if local_date() == day:
+        for m in selected:
+            m.report(points[m], day)
+    return primary
+
+
+class GraphHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def do_GET(self):
+        if self.client_address[0] != "172.30.32.2":
+            self.send_error(403)
+            return
+        dag = local_date() - timedelta(days=1)
+        html = """<!doctype html><html lang="nl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Klimaat van gisteren</title>
+<style>body{background:#101820;color:#f5fbff;font:16px system-ui;margin:auto;max-width:900px;padding:20px}
+h1{font-size:26px;margin:6px 0 24px}h2{font-size:18px}small{color:#74d7fa}
+section{padding:10px 16px 18px;background:#1d2b37;border-radius:16px;margin:18px 0}
+img{display:block;width:100%;background:black;border-radius:8px}p{line-height:1.55;color:#c5d4dc}textarea{width:100%;box-sizing:border-box;background:#101820;color:#fff;padding:10px;border:1px solid #74d7fa;border-radius:8px}summary{cursor:pointer;color:#74d7fa;padding:12px 0}details{border-top:1px solid #364d5c}</style>"""
+        logo=Path(__file__).with_name("logo.png")
+        if logo.is_file():
+            html += '<img alt="Climate Bridge" style="float:right;width:58px" src="data:image/png;base64,'+base64.b64encode(logo.read_bytes()).decode()+'">'
+        meters = active
+        if not meters:
+            html += "<p>Nog geen meter gevonden. Controleer beide daggrafieken en het logboek.</p>"
+        for meter in meters:
+            html += "<small>"+escape(meter.name)+" · "+meter.key[-6:]+" · GISTEREN</small><h1>"+dag.strftime("%d-%m-%Y")+"</h1>"
+            for soort, naam in [("temperature","Temperatuur · °C"),("humidity","Luchtvochtigheid · %")]:
+                pad = meter.cache / (str(dag)+"-"+soort+".png")
+                html += "<section><h2>"+naam+"</h2>"
+                if pad.exists():
+                    html += '<img alt="'+naam+'" src="data:image/png;base64,'+base64.b64encode(pad.read_bytes()).decode()+'">'
+                else:
+                    html += "<p>Nog geen bevestigde grafiek. Controleer het logboek en vernieuw deze pagina.</p>"
+                html += "</section>"
+            html += meter.panel()
+        data = (html+"<p>Bron · HomeWizard Energy Web. Dit zijn afbeeldingen van de daggrafieken.</p></html>").encode()
+        self.send_response(200)
+        self.send_header("Content-Type","text/html; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+def start_server():
+    server = ThreadingHTTPServer(("0.0.0.0",8099),GraphHandler)
+    Thread(target=server.serve_forever,daemon=True).start()
 
 def main():
     global cfg,legacy,MAX_AGE,INTERVAL,TZ,ROOT
@@ -519,8 +606,13 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.1.7')
-    key=None
+    print('Climate Bridge 0.1.8')
+    known = {}
+    primary = primary_id()
+    try:
+        start_server()
+    except OSError:
+        print('Webinterface kon niet starten')
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
         page=browser.new_page(timezone_id=cfg['timezone'],locale='en-GB',viewport={'width':1363,'height':940})
@@ -528,27 +620,7 @@ def main():
         while True:
             try:
                 login(page,cfg)
-                frames=discover(page)
-                try:
-                    selected=select_meter(frames,key or cfg['device_id'])
-                except ValueError as exc:
-                    print(exc)
-                    if len(frames)>1 and not key and not cfg['device_id']:
-                        raise SystemExit('Vul device_id in en herstart.')
-                    raise WaitForPair()
-                if not key:
-                    prepare(selected)
-                    key=selected
-                    try:
-                        start_server()
-                    except OSError:
-                        print('Webinterface kon niet starten')
-                    print('Historie-entiteit',entity)
-                t,temp,h=measure(page)
-                print('Meettijd',t.isoformat(),'Temperatuur',temp,'Luchtvochtigheid',h)
-                if cfg['publish']:
-                    publish(t,temp,h)
-                    print('MQTT verzonden')
+                primary = refresh(page, known, primary)
             except LoginError:
                 raise SystemExit('Aanmelding niet bevestigd. Controleer het account.')
             except WaitForPair:

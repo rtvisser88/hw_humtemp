@@ -1,5 +1,5 @@
 name: Climate Bridge
-version: "0.1.7"
+version: "0.1.8"
 slug: climate_bridge
 url: https://github.com/rtvisser88/hw_humtemp
 description: "Onafhankelijke koppeling voor temperatuur en luchtvochtigheid via HomeWizard Energy Web."
@@ -13,6 +13,7 @@ panel_icon: mdi:thermometer-water
 options:
   hw_user: ""
   hw_password: ""
+  all_meters: false
   device_id: ""
   device_name: "Klimaat"
   device_model: "HWE-TMP-11"
@@ -33,6 +34,7 @@ options:
 schema:
   hw_user: str
   hw_password: password
+  all_meters: bool?
   device_id: str?
   device_name: str
   device_model: str
