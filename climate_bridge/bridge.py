@@ -2,7 +2,11 @@
 import json, os, pwd, re, time, ssl, shutil
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from datetime import date
+import sqlite3
+import hashlib
+from archive_db import Archive, PERIODS
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
@@ -201,6 +205,26 @@ class Meter:
         self.cache = ROOT / key
         self.cache.mkdir(mode=0o700, exist_ok=True)
         self.load_cache()
+        self.export_id = hashlib.sha256(key.encode()).hexdigest()[:16]
+        self.archive = Archive(self.cache, TZ)
+        self.archive_pending = self.history.copy()
+        if self.latest_pair:
+            when, temp, hum = self.latest_pair
+            stamp = str(int(when.timestamp()*1000))
+            pair = {"temperature": {stamp: temp}, "humidity": {stamp: hum}}
+            self.archive_pending = {"last": pair, **self.archive_pending}
+        self.archive_save()
+
+    def archive_save(self):
+        # Keep any unimported dates in memory until a transaction succeeds.
+        self.archive_pending.update(self.history)
+        try:
+            self.archive.write(self.archive_pending)
+        except (sqlite3.Error, OSError, ValueError, TypeError, AttributeError) as exc:
+            self.log("Archief opslaan mislukt", type(exc).__name__)
+            return False
+        self.archive_pending.clear()
+        return True
 
     def log(self, *args):
         print('[' + self.name + ' · ' + self.key[-6:] + ']', *args)
@@ -326,12 +350,14 @@ class Meter:
                 if ds in dagen and t.timestamp()<=datetime.now(TZ).timestamp() and t.utcoffset()==t.replace(fold=1).utcoffset():
                     self.history.setdefault(ds,{}).setdefault(soort,{})[str(int(t.timestamp()*1000))]=v
             series[soort]=sorted([int(t),v] for d in dagen for t,v in self.history.get(d,{}).get(soort,{}).items())
+        archived = self.archive_save()
         payload=json.dumps(series,separators=(",",":"))
         if payload==self.last_sent:
             return
-        tmp=self.history_file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.history))
-        tmp.replace(self.history_file)
+        if archived:
+            tmp=self.history_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.history))
+            tmp.replace(self.history_file)
         if not cfg.get("publish"):
             return
         uid=self.base.replace('/','_')+"_daghistorie"
@@ -540,7 +566,7 @@ def chart_data(meters):
 
 def chart_page(meters, snapshot):
     logo = base64.b64encode(Path(__file__).with_name('logo.png').read_bytes()).decode()
-    panels = ''.join('<article><small>'+escape(m.name)+' · '+m.key[-6:]+
+    panels = ''.join('<article data-key="'+m.export_id+'"><small>'+escape(m.name)+' · '+m.key[-6:]+
                      '</small><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
     template = Path(__file__).with_name('charts.html').read_text()
     return (template.replace('@@LOGO@@', logo)
@@ -557,14 +583,44 @@ class GraphHandler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         meters = active
-        snapshot = chart_data(meters)
-        if urlsplit(str(self.path)).query == 'data':
+        query = urlsplit(str(self.path)).query
+        params = parse_qs(query, keep_blank_values=True)
+        if "end" in params or "csv" in params or "period" in params:
+            try:
+                end = date.fromisoformat(params["end"][0])
+                period = int(params["period"][0])
+                if period not in PERIODS or not date(1970, 1, 1) <= end <= local_date():
+                    raise ValueError
+                if "csv" in params:
+                    key = params["csv"][0]
+                    meter = next((m for m in meters if m.export_id == key), None)
+                    if meter is None:
+                        self.send_error(404)
+                        return
+                    data = meter.archive.export(end, period)
+                    mime = "text/csv"
+                    filename = f"klimaat-{meter.key[-6:]}-{end}-{period}d.csv"
+                else:
+                    data = json.dumps(dict(today=str(local_date()), meters=[
+                        dict(label=m.name+' · '+m.key[-6:], rows=m.archive.series(end, period))
+                        for m in meters])).encode()
+                    mime = "application/json"
+            except (ValueError, KeyError, OverflowError):
+                self.send_error(400)
+                return
+            except (sqlite3.Error, OSError):
+                self.send_error(503)
+                return
+        elif query == 'data':
+            snapshot = chart_data(meters)
             data = json.dumps(snapshot).encode()
             mime = 'application/json'
         else:
-            data = chart_page(meters, snapshot)
+            data = chart_page(meters, chart_data(meters))
             mime = 'text/html'
         self.send_response(200)
+        if mime == "text/csv":
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Type", mime+"; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length",str(len(data)))
@@ -620,7 +676,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.1.9')
+    print('Climate Bridge 0.2.0')
     known = {}
     primary = primary_id()
     try:

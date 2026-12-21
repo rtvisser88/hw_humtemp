@@ -1,0 +1,79 @@
+"""Private, per-meter archive. The two-day MQTT cache remains independent."""
+import csv
+import io
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta
+
+PERIODS = (1, 7, 30, 365)
+
+
+class Archive:
+    def __init__(self, directory, zone):
+        self.path = directory / "klimaat.sqlite3"
+        self.zone = zone
+
+    def write(self, history):
+        rows = {}
+        for day in history.values():
+            for i, kind in enumerate(("temperature", "humidity")):
+                for key, value in day.get(kind, {}).items():
+                    if type(value) not in (int, float) or not (-50 if i == 0 else 0) <= value <= (80 if i == 0 else 100):
+                        continue
+                    try:
+                        stamp = int(key)
+                        datetime.fromtimestamp(stamp / 1000, self.zone)
+                    except (ValueError, OverflowError, OSError):
+                        continue
+                    rows.setdefault(stamp, [None, None])[i] = value
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("""CREATE TABLE IF NOT EXISTS samples (
+                stamp INTEGER PRIMARY KEY, temperature REAL, humidity REAL)""")
+            db.executemany("""INSERT INTO samples VALUES (?, ?, ?)
+                ON CONFLICT(stamp) DO UPDATE SET
+                    temperature=coalesce(excluded.temperature, samples.temperature),
+                    humidity=coalesce(excluded.humidity, samples.humidity)
+                WHERE (excluded.temperature IS NOT NULL AND excluded.temperature IS NOT samples.temperature)
+                   OR (excluded.humidity IS NOT NULL AND excluded.humidity IS NOT samples.humidity)""",
+                ((stamp, *pair) for stamp, pair in rows.items()))
+
+    def bounds(self, end, period):
+        if period not in PERIODS:
+            raise ValueError("Ongeldige periode")
+        def midnight(offset):
+            day = end + timedelta(days=offset)
+            return int(datetime(day.year, day.month, day.day, tzinfo=self.zone).timestamp()*1000)
+        return midnight(1-period), midnight(1)
+
+    def series(self, end, period):
+        bounds = self.bounds(end, period)
+        with closing(sqlite3.connect(self.path)) as db:
+            if period == 1:
+                return [[datetime.fromtimestamp(t/1000, self.zone).hour*60 +
+                         datetime.fromtimestamp(t/1000, self.zone).minute, temp, hum]
+                        for t, temp, hum in db.execute(
+                            "SELECT * FROM samples WHERE stamp>=? AND stamp<? ORDER BY stamp", bounds)]
+            # Convert each local midnight independently for DST. Only aggregates leave SQLite.
+            ranges = []
+            for i in range(period):
+                day = end - timedelta(days=period-1-i)
+                ranges.append((i, *self.bounds(day, 1)))
+            db.execute("CREATE TEMP TABLE days (idx INTEGER, lo INTEGER, hi INTEGER)")
+            db.executemany("INSERT INTO days VALUES (?, ?, ?)", ranges)
+            return db.execute("""SELECT idx, avg(temperature), avg(humidity)
+                FROM days CROSS JOIN samples WHERE stamp>=lo AND stamp<hi
+                GROUP BY idx ORDER BY idx""").fetchall()
+
+    def export(self, end, period):
+        bounds = self.bounds(end, period)
+        buf = io.StringIO()
+        out = csv.writer(buf, delimiter=";")
+        out.writerow(["Tijdstip", "Temperatuur (°C)", "Luchtvochtigheid (%)"])
+        def cell(v):
+            return "" if v is None else str(v).replace(".", ",")
+        with closing(sqlite3.connect(self.path)) as db:
+            for stamp, temp, hum in db.execute(
+                    "SELECT * FROM samples WHERE stamp>=? AND stamp<? ORDER BY stamp", bounds):
+                t = datetime.fromtimestamp(stamp/1000, self.zone)
+                out.writerow([t.isoformat(), cell(temp), cell(hum)])
+        return buf.getvalue().encode("utf-8-sig")

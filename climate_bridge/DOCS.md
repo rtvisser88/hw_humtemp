@@ -1,8 +1,18 @@
-# Climate Bridge 0.1.9
+# Climate Bridge 0.2.0
 
-Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont afbeeldingen van gisteren. Via MQTT krijg je per meter twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
+Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Via MQTT krijg je per meter twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
 
 **Heb je de lokale versie al?** Lees eerst ‘Overstappen’ onderaan. Laat de twee versies nooit tegelijk publiceren voor dezelfde meter.
+
+## Lokaal archief en CSV
+
+Maak voor de update een Home Assistant-back-up inclusief Climate Bridge. Werk de bestaande GitHub-app bij. Je instellingen en MQTT-entiteiten blijven behouden. Zodra de app een meter opent, importeert ze de nog aanwezige metingen uit versie 0.1.9. Herstarten levert geen dubbele meetpunten op.
+
+Kies in de webinterface **Einddatum** en **Periode**. De einddatum telt mee. Bij **1 dag** zie je alle gevonden metingen. Bij **7, 30 of 365 dagen** toont elke stip het gemiddelde van de beschikbare metingen van die dag. Een gedeeltelijke dag telt ook mee. De statistieken onder de grafiek gaan dan over de daggemiddelden. Veeg naar een datum en tik op **24 u** om in te zoomen op die dag. Kies **Vandaag** om terug te gaan.
+
+Tik bij een meter op **CSV ↓** voor de afzonderlijke metingen in de gekozen periode. Het bestand gebruikt UTF-8, puntkomma’s, decimale komma’s en tijdstippen met tijdzone-offset. Ontbrekende waarden blijven leeg. De export bevat de hele gekozen periode, ook als je hebt ingezoomd.
+
+De app bouwt het archief op vanaf de nog beschikbare lokale gegevens. Eerder gewiste dagen worden niet teruggehaald. De database per meter in `/data/climate-cache/<meter-id>/klimaat.sqlite3` blijft groeien. Er is geen automatische verwijdering na 365 dagen. Bewaar regelmatig een back-up inclusief appgegevens. Verwijdering van de app kan ook het archief wissen. De MQTT-sensor Daghistorie blijft beperkt tot gisteren en vandaag.
 
 ## Meerdere meters en update vanaf 0.1.7
 
@@ -135,6 +145,7 @@ De nieuwe installatie heeft eigen opslag en leest de twee dagen opnieuw uit. Bes
 - **Aanmelding niet bevestigd** — Test de aanmelding op hwenergy.app en herstart daarna de app. Extra interactieve verificatiestappen worden niet ondersteund.
 - **Geen recent meetpaar** — Vergelijk de tijden in beide grafieken. Vaker pollen maakt de brongegevens niet actueler.
 - **Not authorized** — Controleer de MQTT-inlognaam, het wachtwoord, de broker en de rechten. Controleer het Mosquitto-logboek.
+- **Archief opslaan mislukt** — Controleer de vrije opslag en het logboek. Bewaar de appgegevens en maak een back-up voordat je iets herstelt.
 - **Geen sensoren** — Controleer publiceren, de MQTT-integratie en de discovery-prefix. Wacht tot de eerste uitleesronde is voltooid.
 - **Geen grafiek van gisteren** — Controleer de regels *Dagscan* voor beide metingen en de datum van gisteren. De datumknoppen of grafiekopmaak kunnen bij HomeWizard veranderen.
 - **Custom element doesn't exist** — Controleer of ApexCharts Card is geladen. Vernieuw de pagina. Bij een lege kaart controleer je de werkelijke historie-ID en beide attributen.

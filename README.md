@@ -1,4 +1,4 @@
-# Climate Bridge 0.1.9
+# Climate Bridge 0.2.0
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -8,7 +8,9 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 
 ## Interactieve grafieken
 
-Open de webinterface en kies vandaag of gisteren. Veeg over een grafiek om temperatuur en luchtvochtigheid tegelijk af te lezen. Zoom met twee vingers of de knoppen. De grafieken gebruiken de lokale metingen en werken zonder MQTT en HACS.
+Open de webinterface en kies een datum of een periode van 7, 30 of 365 dagen. Veeg over een grafiek om temperatuur en luchtvochtigheid tegelijk af te lezen. Zoom met twee vingers of de knoppen. De grafieken gebruiken de lokale metingen en werken zonder MQTT en HACS.
+
+**Nieuw in 0.2.0** · Elke meter heeft een eigen lokaal SQLite-archief. De app importeert de resterende meetpunten uit 0.1.9 en bouwt vanaf daar historie op. Exporteer de losse metingen per periode als CSV. Zie [gebruik en back-ups](climate_bridge/DOCS.md).
 
 ## Meerdere meters
 

@@ -1,3 +1,10 @@
+# 0.2.0
+
+- Lokaal SQLite-archief per meter met automatische import van de beschikbare metingen uit 0.1.9.
+- Kalender en grafieken met daggemiddelden over 7, 30 of 365 dagen. Tik op **24 u** voor de gekozen dag.
+- CSV-export per meter met alle beschikbare metingen in de gekozen periode.
+- MQTT blijft de vertrouwde twee dagen publiceren. Maak voor de update een back-up inclusief appgegevens.
+
 # 0.1.9
 
 - Interactieve grafieken voor vandaag en gisteren per meter. Veeg om beide waarden af te lezen en zoom met twee vingers of de knoppen.
