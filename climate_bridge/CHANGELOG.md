@@ -1,3 +1,10 @@
+# 0.3.0
+
+- Overzicht, Klimaat en Trends met vochtcomfort, absolute luchtvochtigheid, dauwpunt en drie trends. De optionele weergave Ruimte gebruikt volume en/of doelvochtigheid per meter.
+- Negen nieuwe MQTT-sensoren per meter inclusief meetstatus. Maximaal drie extra ruimtewaarden. Bestaande MQTT-identiteiten en het SQLite-schema blijven behouden.
+- Berekende historie en uitgebreide CSV naast de oorspronkelijke export. Geen nieuwe verplichte instellingen.
+- Extra regressietests voor de berekeningen, de mobiele webinterface, de MQTT-berichten en de uitvoer van meetgegevens.
+
 # 0.2.1
 
 - Logboeken tonen tijdelijke meternummers en laten de waarden en namen weg.

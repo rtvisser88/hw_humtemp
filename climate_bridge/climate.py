@@ -80,7 +80,7 @@ def instant(t, h, room):
     absolute = saturated*h/100
     dew = mass = remove = None
     if h > 0:
-        g = gamma+math.log(h/100)
+        g = gamma+math.log(h)-math.log(100)
         dew = 243.12*g/(17.62-g)
     if "volume_m3" in room:
         volume = room["volume_m3"]
@@ -136,9 +136,14 @@ def messages(meter, prefix, interval, max_age, now, pair):
     fresh = seconds < max_age
     samples = {}
     for day in meter.history.values():
+        if not isinstance(day, dict):
+            continue
         for i, kind in enumerate(("temperature", "humidity")):
-            for k, v in day.get(kind, {}).items():
-                if k.isdecimal() and len(k) <= 15 and stamp-HOUR <= int(k) < stamp:
+            channel = day.get(kind, {})
+            if not isinstance(channel, dict):
+                continue
+            for k, v in channel.items():
+                if isinstance(k, str) and len(k) <= 15 and k.isdecimal() and stamp-HOUR <= int(k) < stamp:
                     samples.setdefault(int(k), [None, None])[i] = v
     samples[stamp] = [temp, hum]
     for _, _, _, values in derive(((s, *samples[s]) for s in sorted(samples)), meter.room):
@@ -148,7 +153,7 @@ def messages(meter, prefix, interval, max_age, now, pair):
     values += [t.isoformat(), seconds//60, "Actueel" if fresh else "Verouderd"]
     configs, data = [], {}
     for i, (name, label, unit) in enumerate(FIELDS):
-        uid = "cb_" + meter.key + "_" + name
+        uid = "cb_" + meter.export_id + "_" + name
         topic = prefix + "/sensor/" + uid + "/config"
         if not meter.enabled[i]:
             # Remove only discovery records published by this meter when options change.

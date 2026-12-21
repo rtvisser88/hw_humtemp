@@ -1,4 +1,4 @@
-# Climate Bridge 0.2.1
+# Climate Bridge 0.3.0
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,10 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.0
+
+Bekijk dauwpunt, absolute luchtvochtigheid, trends en vochtcomfort in de webinterface. Bestaande meetpunten worden lokaal omgerekend. MQTT voegt negen sensoren per meter toe. Geef optioneel een volume en doelvochtigheid op voor maximaal drie ruimteberekeningen. De [handleiding](climate_bridge/DOCS.md) bevat een voorbeeld. De oorspronkelijke CSV blijft beschikbaar naast de uitgebreide export.
 
 ## Interactieve grafieken
 

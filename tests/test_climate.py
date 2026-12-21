@@ -161,6 +161,19 @@ class Integration(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.m.climate_messages((self.now+timedelta(days=1),23,60))
 
+    def test_new_topics_do_not_add_meter_id(self):
+        conf, _ = self.m.climate_messages((self.now,20,50))
+        for topic, encoded, *_ in conf:
+            self.assertNotIn(METER, topic)
+            self.assertNotIn(METER, json.loads(encoded)["unique_id"])
+
+    def test_corrupt_extra_history(self):
+        self.m.history = {"old":None,"today":{"humidity":None,"temperature":{"bad":25}}}
+        _, msg = self.m.climate_messages((self.now,20,60))
+        data = json.loads(msg[1])
+        self.assertIsNone(data["temperature_trend"])
+        self.assertAlmostEqual(data["absolute_humidity"],10.35,delta=0.02)
+
     def test_age_and_timestamp(self):
         t=self.now-timedelta(minutes=21)
         _, msg=self.m.climate_messages((t,19,50))
