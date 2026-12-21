@@ -115,7 +115,7 @@ class Synchronization(unittest.TestCase):
         meters=[self.m,other]
         html=b.chart_page(meters,b.chart_data(meters)).decode()
         self.assertNotIn("Dashboardkaart",html.split("</main>")[0])
-        panel=html.split("<dialog")[1].split("</dialog>")[0]
+        panel=html.split('<dialog id="settings"')[1].split("</dialog>")[0]
         self.assertEqual(panel.count("<summary>Dashboardkaart</summary>"),2)
         self.assertIn("Berging &amp; tuin @@CARDS@@ · abcdef",panel)
         self.assertIn("Klimaat · 123456",panel)
@@ -210,7 +210,15 @@ class Synchronization(unittest.TestCase):
             self.assertEqual(page.locator("#network").inner_text(),"")
             self.assertEqual(page.locator("time").first.inner_text(),"00:05")
             self.assertEqual(page.locator("#progress").inner_text(),"Synchronisatie voltooid")
+            self.assertTrue(page.locator("#sync-dialog").is_hidden())
+            self.m.coverage=[2,2]
+            page.evaluate("refresh()")
+            page.locator("#open-sync").tap()
+            self.assertIn("2/7 dagen",page.locator("#sync-dialog").inner_text())
+            self.assertTrue(page.evaluate("syncDialog.scrollWidth<=syncDialog.clientWidth"))
+            page.locator("#close-sync").tap()
             page.locator("#refresh").tap()
+            page.locator("#open-sync").tap()
             page.get_by_text("Ophalen aangevraagd… · 0%",exact=True).wait_for()
             self.assertTrue(self.sync.wake.is_set())
             self.sync.begin()
@@ -221,6 +229,7 @@ class Synchronization(unittest.TestCase):
             self.assertEqual(page.locator("#progress").inner_text(),"Meetgegevens ophalen… · 20%")
             self.assertEqual(requests,["/?action=refresh"])
             self.assertEqual(page.locator("#refresh svg").count(),1)
+            page.locator("#close-sync").tap()
             page.locator("#open-settings").tap()
             self.assertTrue(page.locator("#settings").is_visible())
             self.assertTrue(page.evaluate("settingsDialog.scrollWidth<=settingsDialog.clientWidth"))

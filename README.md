@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.6
+# Climate Bridge 0.3.7
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,11 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.7
+
+- Open **Sync** naast de verversknop voor de status per meter, de laatste meting en de dekking over 7 en 30 dagen.
+- De app activeert het juiste tabblad, controleert de meetdatum en probeert lege archiefscans één keer opnieuw. Bij een mislukte actuele uitlezing krijgt de dagscan voorrang.
 
 ## Nieuw in 0.3.6
 

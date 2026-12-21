@@ -1,3 +1,8 @@
+# 0.3.7
+
+- Open **Sync** naast de verversknop voor de status per meter, de laatste meting en de dekking over 7 en 30 dagen.
+- De app activeert het juiste tabblad, controleert de meetdatum en probeert lege archiefscans één keer opnieuw. Bij een mislukte actuele uitlezing krijgt de dagscan voorrang.
+
 # 0.3.6
 
 - De archiefscan kan een tweede tabblad openen binnen dezelfde browsersessie om oudere dagen op te halen.

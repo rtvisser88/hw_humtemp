@@ -200,11 +200,14 @@ WEEKDAYS = ("ma maandag mon monday", "di dinsdag tue tues tuesday", "wo woensdag
 
 
 def dated_label(label, day):
+    label = re.sub(r"(?i)(?<=\d)(?:st|nd|rd|th)\b", "", label)
     words = label.lower().replace(",", " ").replace(".", " ").split()
     if not words:
         return False
     if words[0] in WEEKDAYS[day.weekday()].split():
         words.pop(0)
+    if not words:
+        return False
     if len(words) == 1:
         return words[0] in (day.isoformat(), day.strftime("%d-%m-%Y"), day.strftime("%d/%m/%Y"))
     if len(words) == 3 and words[-1] == str(day.year):
@@ -325,6 +328,9 @@ class Meter:
         options = cfg if primary else {}
         self.base = options.get('mqtt_base') or self.legacy.get('base') or 'climate_bridge_' + key
         self.backfill = ''
+        self.coverage = None
+        self.archive_note = ''
+        self.scan_note = ''
         self.primary = primary
         self.name = cfg["device_name"] if primary else "Klimaat " + key[-6:]
         self.device = dict(identifiers=[self.base], name=self.name,
@@ -452,7 +458,7 @@ class Meter:
                 continue
             s=tip.evaluate("""e=>Number(getComputedStyle(e).opacity)>.9 && e.getClientRects().length ? e.innerText : ''""")
             m=re.fullmatch(r"([\s\S]{1,60}?)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
-            if not m or (m[1].lower() in ("yesterday","gisteren")) != gisteren:
+            if not m or not matches_day(m[1].strip(),dag,gisteren,nu.date()):
                 continue
             tijd=nu.replace(year=dag.year,month=dag.month,day=dag.day,hour=int(m[2]),minute=int(m[3]),second=0,microsecond=0)
             v=float(m[4].replace(",","."))
@@ -466,6 +472,7 @@ class Meter:
         chart=frame.locator("canvas#chart")
         chart.scroll_into_view_if_needed(timeout=6000)
         points = {}
+        seen = set()
         for start in range(0,900,45):
             if sync.wake.is_set() or time.monotonic()>=deadline:
                 raise InterruptedError
@@ -481,7 +488,23 @@ class Meter:
               c.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,view:window}));
               return Array.from(data);
             }""",start)
+            seen.update(labels)
             points.update(parse_points(labels,kind,day,None,datetime.now(TZ)))
+            if not points and seen and start >= 90:
+                # Reject a stale day before spending the full scan on it.
+                break
+        if not points:
+            self.scan_note = "geen zichtbare meetpunten" if not seen else "datum of meetformaat niet herkend"
+            for value in sorted(seen)[:6]:
+                match = re.match(r"^(.{1,60}?)\s+\d{1,2}:\d{2}",value.strip(),re.S)
+                if match:
+                    today=local_date()
+                    for i in range(31):
+                        actual=today-timedelta(days=i)
+                        if matches_day(match[1],actual,None if i>1 else bool(i),today):
+                            if actual != day:
+                                self.scan_note = f"andere datum getoond ({actual:%d-%m})"
+                            break
         return points
 
     def read_day(self,page,soort,dag,gisteren):
@@ -607,6 +630,10 @@ class Meter:
                 target.update(self.read_recent(page, kind, day, yesterday))
             except Exception as exc:
                 self.log(day, kind, type(exc).__name__)
+                # Retry via the canvas when native hover timed out, even with cached scans.
+                if not yesterday:
+                    page.bring_to_front()
+                    self.scans.pop((day, False, kind), None)
             self.scan_day(page, kind, day, yesterday, target)
             sync.advance()
 
@@ -636,7 +663,7 @@ class Meter:
                 self.outcome = "ok"
             elif self.archive_ok and any(points):
                 self.outcome = "waiting"
-            self.log('Meetpaar ontvangen')
+            self.log('Meetpaar ontvangen' if t in points[0] and t in points[1] else 'Eerder opgeslagen meetpaar gebruikt')
             if cfg['publish']:
                 self.publish(t, temp, h)
                 self.log('MQTT verzonden')
@@ -763,6 +790,7 @@ class Backfill:
         self.gaps = set()
         self.scanned = set()
         self.failures = 0
+        self.retried = set()
 
     def close(self):
         page, self.page = self.page, None
@@ -780,6 +808,8 @@ class Backfill:
             self.page = main.context.new_page()
             self.page.set_default_timeout(10000)
             login(self.page, cfg, existing_only=True)
+        if work:
+            self.page.bring_to_front()
         while work and self.position < self.offset:
             if sync.wake.is_set() or time.monotonic() >= deadline:
                 return
@@ -792,7 +822,20 @@ class Backfill:
             if sync.wake.is_set() or time.monotonic()+3 >= deadline or local_date()!=today:
                 return
             try:
+                meter.scan_note = "geen bevestigde metingen"
                 points = meter.read_archive(self.page,kind,day,deadline)
+                if not points:
+                    meter.log("Archiefscan",day,kind,meter.scan_note)
+
+                    if (meter,kind) not in self.retried:
+                        self.retried.add((meter,kind))
+                        meter.log("Archief opnieuw proberen",day,kind)
+                        if meter.scan_note.startswith("andere datum"):
+                            self.close()
+                        else:
+                            self.page.wait_for_timeout(800)
+                        return
+                    meter.archive_note = f"{day:%d-%m} · {meter.scan_note}"
                 if local_date()!=today:
                     return
                 if points:
@@ -803,12 +846,24 @@ class Backfill:
                 return
             except Exception as exc:
                 meter.log("Archiefscan",day,kind,type(exc).__name__)
+                meter.archive_note = f"{day:%d-%m} · uitlezen mislukt"
+                if (meter,kind) not in self.retried:
+                    self.retried.add((meter,kind))
+                    self.close()
+                    return
             self.scanned.add((meter,kind))
         self.scanned.clear()
+        self.retried.clear()
         for meter in meters:
             if meter.archive.missing(day):
                 self.gaps.add(meter)
         self.offset += 1
+
+    def update_coverage(self,m,today):
+        # Count only days containing both channels. A day may be partial.
+        rows = m.archive.series(today,30)
+        days = [idx for idx,t,h in rows if t is not None and h is not None]
+        m.coverage = [sum(i>=23 for i in days),len(days)]
 
     def run(self, main, meters, seconds):
         today = local_date()
@@ -820,6 +875,11 @@ class Backfill:
             self.failures = 0
             self.gaps.clear()
             self.scanned.clear()
+            self.retried.clear()
+            for m in meters:
+                m.archive_note = ""
+                m.coverage = None
+                m.backfill = ""
         if self.offset >= 30 or self.failures >= 3:
             return
         deadline = time.monotonic()+seconds
@@ -827,13 +887,19 @@ class Backfill:
             while self.offset < 30 and local_date()==today and not sync.wake.is_set() and time.monotonic()+3<deadline:
                 day = today-timedelta(days=self.offset)
                 for m in meters:
-                    m.backfill = f"Historie aanvullen · {100*self.offset//30}% · {day:%d-%m} · dag {self.offset+1} van 30"
+                    m.backfill = f"Historie aanvullen · {day:%d-%m} · dag {self.offset+1} van 30"
+                    self.update_coverage(m,today)
                 self.step(main,meters,today,deadline)
             self.failures = 0
             if self.offset >= 30:
                 self.close()
                 for m in meters:
+                    self.update_coverage(m,today)
                     m.backfill = "Historie gecontroleerd · niet alle meetpunten beschikbaar" if m in self.gaps else "Historie gecontroleerd"
+            elif self.offset < 30:
+                for m in meters:
+                    self.update_coverage(m,today)
+                    m.backfill = "Historie wacht op de volgende synchronisatie"
         except Exception as exc:
             self.close()
             self.failures += 1
@@ -878,7 +944,7 @@ def chart_data(meters):
         stamps = [s for s,p in raw.items() if all(k in p for k in FIELDS)]
         last = datetime.fromtimestamp(max(stamps)/1000, TZ) if stamps else None
         age = int(datetime.now(TZ).timestamp()-last.timestamp()) if last else None
-        result.append(dict(backfill=meter.backfill, last=last.strftime("%d-%m %H:%M") if last else None,
+        result.append(dict(backfill=meter.backfill,coverage=meter.coverage,note=meter.archive_note, last=last.strftime("%d-%m %H:%M") if last else None,
                            synced=meter.synced_at.strftime("%d-%m %H:%M") if meter.synced_at else None,
                            outcome=meter.outcome, stale=age is not None and age >= cfg["max_age_minutes"]*60,
                            label=meter.name+' · '+meter.key[-6:], series=series,
@@ -1054,7 +1120,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.6')
+    print('Climate Bridge 0.3.7')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
@@ -1071,6 +1137,7 @@ def main():
             manual = sync.begin()
             completed = ()
             try:
+                page.bring_to_front()
                 login(page,cfg)
                 primary = refresh(page, known, primary, manual)
                 completed = active
@@ -1090,6 +1157,12 @@ def main():
                 deadline = time.monotonic()+delay
                 backfill.run(page, completed, delay)
                 delay = max(0,deadline-time.monotonic())
+            elif sync.phase in ("retry","failed"):
+                backfill.close()
+                for meter in active:
+                    if backfill.offset < 30:
+                        meter.backfill = "Historie gepauzeerd tot ophalen weer lukt"
+
             sync.wake.wait(delay)
 
 if __name__=='__main__':

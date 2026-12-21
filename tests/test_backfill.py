@@ -95,8 +95,8 @@ class BackfillTests(unittest.TestCase):
             self.assertEqual(seen[::2],[self.today-timedelta(days=n) for n in range(2,8)])
             self.assertEqual(len(self.db.series(self.today,7)),5)
             self.assertEqual(len(self.db.series(self.today,30)),6)
-            self.assertIn("dag 8",self.m.backfill)
-            self.assertIn("23%",self.m.backfill)
+            self.assertIn("wacht",self.m.backfill)
+            self.assertEqual(self.m.coverage,[5,5])
             self.assertTrue(login.call_args.kwargs["existing_only"])
             send.assert_not_called()
 
@@ -160,6 +160,38 @@ class BackfillTests(unittest.TestCase):
             self.job.close()
             self.assertFalse(page.is_closed())
             browser.close()
+
+    def test_empty_retry_and_success(self):
+        points={datetime.combine(self.day,datetime.min.time(),tzinfo=b.TZ):20}
+        with patch.object(b,"login"),patch.object(b,"navigate",return_value=True),patch.object(
+                self.m,"read_archive",side_effect=[{},points,points]) as read:
+            self.job.step(self.main,(self.m,),self.today,float("inf"))
+            self.assertEqual(self.job.offset,2)
+            self.job.step(self.main,(self.m,),self.today,float("inf"))
+            self.assertEqual(self.job.offset,3)
+            self.assertEqual(read.call_count,3)
+            self.job.update_coverage(self.m,self.today)
+            self.assertEqual(self.m.coverage,[1,1])
+            self.assertFalse(self.m.archive_note)
+            self.main.context.new_page.return_value.bring_to_front.assert_called()
+
+    def test_empty_retry_bounded(self):
+        with patch.object(b,"login"),patch.object(b,"navigate",return_value=True),patch.object(
+                self.m,"read_archive",return_value={}) as read:
+            for _ in range(3):
+                self.job.step(self.main,(self.m,),self.today,float("inf"))
+            self.assertEqual(self.job.offset,3)
+            self.assertEqual(read.call_count,4)
+            self.job.update_coverage(self.m,self.today)
+            self.assertEqual(self.m.coverage,[0,0])
+
+    def test_wrong_date(self):
+        page=Mock()
+        chart=page.frame_locator.return_value.locator.return_value
+        chart.evaluate.return_value=["Yesterday 14:25 20.3°"]
+        self.assertFalse(self.m.read_archive(page,"temperature",self.day,float("inf")))
+        self.assertIn("20-12",self.m.scan_note)
+        self.assertTrue(b.dated_label("Sat, Dec 19th, 2026",self.day))
 
     def test_browser_previous(self):
         with b.sync_playwright() as pw:
