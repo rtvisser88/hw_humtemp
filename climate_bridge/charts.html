@@ -11,7 +11,9 @@ h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:16px;font-weight:600}
 header img{width:53px;border-radius:14px}
 small,summary{color:#7edcff;font-size:14px}p,footer,.stats,time{color:#abc0d0;font-size:13px}
 nav{margin:18px 0 8px}button{background:#203243;color:inherit;border:0;border-radius:12px;min-width:42px;height:42px;font:600 14px system-ui;cursor:pointer}
-nav button:nth-child(-n+2){flex:1}
+nav button:nth-child(-n+2){flex:1;padding:0 2px}
+nav button:nth-child(4){flex:0 0 56px;padding:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:350px){nav{gap:4px}nav button{font-size:12px;padding:0}}
 button[aria-pressed=true]{background:#8adfff;color:#08212e}
 button:disabled{opacity:.42}
 article{margin-top:22px}article>small{font-size:17px;font-weight:600}
@@ -274,6 +276,9 @@ function render(){
   document.querySelector('#date').textContent=count===1?
     nl(last)+' · '+clock(start)+' – '+clock(start+span):nl(dateAt(0))+' – '+nl(last);
   buttons.forEach((b,i)=>{if(i<2)b.setAttribute('aria-pressed',String(count===1 && data.days[i]===last))});
+  const width=count>1?1440:span;
+  buttons[3].textContent=width%60?Math.floor(width/60)+'u'+String(width%60).padStart(2,'0'):width/60+' u';
+  buttons[3].title=count>1?'Geselecteerde dag openen':'Hele dag tonen';
   buttons[2].disabled=count>1||span===1440;buttons[4].disabled=count>1||span===60;
   hint.textContent=count===1?dayHint:'Elke stip is een daggemiddelde. Veeg naar een datum en tik op 24 u om die dag te openen. De statistieken gelden voor de getoonde daggemiddelden.';
   if(!views.length)statusLine.textContent='Wachten op de eerste meter…';

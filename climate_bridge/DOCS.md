@@ -1,14 +1,25 @@
-# Climate Bridge 0.3.0
+# Climate Bridge 0.3.1
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Met MQTT krijgt elke meter naast temperatuur, vochtigheid en daghistorie ook berekende waarden en meetstatus.
 
 **Heb je de lokale versie al?** Lees eerst ‘Overstappen’ onderaan. Laat de twee versies nooit tegelijk publiceren voor dezelfde meter.
 
-## Testversie 0.3.0
+## Grafieken en verversen in 0.3.1
 
-Maak voor de proef een back-up inclusief appgegevens. Test bij voorkeur met een kopie in een geïsoleerde Home Assistant-omgeving. Laat de productieversie en testversie nooit tegelijk naar dezelfde MQTT-topics publiceren. Controleer na opstarten de bestaande meter, een oudere dag, de CSV, beide actuele waarden en de bestaande entiteits-ID’s. Herstart en controleer de historie opnieuw. Herstel bij problemen de back-up van je vorige versie.
+- De einddatum en periode staan op gelijke hoogte. De middelste zoomknop toont de zichtbare duur, ook bij zoomen met twee vingers. Tik erop om de hele dag te zien.
+- De tijdlijn volgt de nieuwste meting tot je zelf een tijdstip kiest. De cursor stopt bij de laatste beschikbare meting van de dag.
+- Met **Ophalen** vraag je een nieuwe uitlezing aan. De app toont de voortgang, de laatste synchronisatie en de meettijd apart. Bij verbindingsverlies blijven de gegevens zichtbaar.
+- Geen configuratiewijzigingen nodig.
 
-Er zijn geen nieuwe verplichte opties. Logboeken gebruiken tijdelijke meternummers. Controleer meetwaarden en tijdstippen in de webinterface. Bij een onbevestigde login volgt een pauze van vijf minuten voordat de app afsluit. Controleer dan het account. De waarschuwing voor een externe MQTT-broker zonder TLS verandert de instellingen niet. Stem TLS en poort af met je brokerbeheerder.
+Tik op **Vandaag** om weer de nieuwste meting te volgen. Met **+** en **−** verander je het tijdvenster tussen één en 24 uur. Bij meerdere dagen opent **24 u** de geselecteerde dag.
+
+**Ophalen** laat de app de grafieken van vandaag opnieuw uitlezen. Tijdens een uitlezing en tot 60 seconden na een handmatige aanvraag is de knop uitgeschakeld. HomeWizard bepaalt wanneer nieuwe metingen beschikbaar zijn. Een geslaagde synchronisatie kan dus dezelfde meettijd opleveren.
+
+Als de webinterface de app niet bereikt, probeert ze na 30 seconden opnieuw verbinding te maken. Controleer bij aanhoudende problemen het logboek.
+
+## Bijwerken
+
+Maak vooraf een back-up inclusief appgegevens. Er zijn geen nieuwe verplichte opties. Logboeken gebruiken tijdelijke meternummers. Controleer meetwaarden en tijdstippen in de webinterface. Bij een onbevestigde login volgt een pauze van vijf minuten voordat de app afsluit. Controleer dan het account. De waarschuwing voor een externe MQTT-broker zonder TLS verandert de instellingen niet. Stem TLS en poort af met je brokerbeheerder.
 
 Meer informatie in [Privacy](https://github.com/rtvisser88/hw_humtemp/blob/main/PRIVACY.md) en [Veilig melden](https://github.com/rtvisser88/hw_humtemp/blob/main/SECURITY.md).
 
