@@ -51,7 +51,7 @@ class Tests(unittest.TestCase):
             self.assertFalse(self.m.history)
 
     def test_ingress(self):
-        x=Mock()
+        x=Mock(path='/')
         x.client_address=('172.30.32.2',10000)
         b.GraphHandler.do_GET(x)
         data=x.wfile.write.call_args.args[0]
@@ -116,7 +116,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(json.loads(messages[base+'/state'])['temperature'],val)
             self.assertEqual([x[1] for x in json.loads(messages[base+'/historie/data'])['temperature']],[val,val])
             self.assertEqual(b.Meter(key,key==a).latest_pair[1],val)
-        x=Mock(client_address=('172.30.32.2',10000))
+        x=Mock(path="/",client_address=('172.30.32.2',10000))
         b.GraphHandler.do_GET(x)
         html=x.wfile.write.call_args.args[0].decode()
         for meter in known.values():

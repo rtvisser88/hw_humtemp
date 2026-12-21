@@ -1,6 +1,7 @@
 """Private, per-meter archive. The two-day MQTT cache remains independent."""
 import csv
 import io
+import math
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -12,8 +13,20 @@ class Archive:
     def __init__(self, directory, zone):
         self.path = directory / "klimaat.sqlite3"
         self.zone = zone
+        self.checked = False
+
+    def check(self):
+        if self.path.is_symlink():
+            raise sqlite3.DatabaseError("Ongeldig archiefpad")
+        if self.checked or not self.path.exists():
+            return
+        with closing(sqlite3.connect(self.path.absolute().as_uri()+"?mode=ro", uri=True)) as db:
+            if db.execute("PRAGMA quick_check(1)").fetchone() != ("ok",):
+                raise sqlite3.DatabaseError("Archiefcontrole mislukt")
+        self.checked = True
 
     def write(self, history):
+        self.check()
         rows = {}
         for day in history.values():
             for i, kind in enumerate(("temperature", "humidity")):
@@ -46,6 +59,7 @@ class Archive:
         return midnight(1-period), midnight(1)
 
     def series(self, end, period):
+        self.check()
         bounds = self.bounds(end, period)
         with closing(sqlite3.connect(self.path)) as db:
             if period == 1:
@@ -66,11 +80,12 @@ class Archive:
 
     def export(self, end, period):
         bounds = self.bounds(end, period)
+        self.check()
         buf = io.StringIO()
         out = csv.writer(buf, delimiter=";")
         out.writerow(["Tijdstip", "Temperatuur (°C)", "Luchtvochtigheid (%)"])
         def cell(v):
-            return "" if v is None else str(v).replace(".", ",")
+            return str(v).replace(".", ",") if type(v) in (float, int) and math.isfinite(v) else ""
         with closing(sqlite3.connect(self.path)) as db:
             for stamp, temp, hum in db.execute(
                     "SELECT * FROM samples WHERE stamp>=? AND stamp<? ORDER BY stamp", bounds):

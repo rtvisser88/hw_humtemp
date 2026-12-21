@@ -3,7 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Climate Bridge</title>
-<style>
+<style nonce="@@NONCE@@">
+.plots section:first-child strong{color:#ff963c}.plots section:nth-child(2) strong{color:#43c6ff}
 *{box-sizing:border-box}
 body{margin:auto;max-width:860px;background:#0d1721;color:#f4f9fc;padding:18px 14px 36px;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums;color-scheme:dark}
 header,nav,.row,.stats{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -36,9 +37,10 @@ input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;
 <p id="hint">Veeg over de grafiek voor de meetwaarden. Zoom met twee vingers of met + en −.</p>
 <p id="status" role="status"></p>
 <main>@@PANELS@@</main>
-<footer>HomeWizard Energy Web · Climate Bridge 0.2.0</footer>
-<script>
+<footer>HomeWizard Energy Web · Climate Bridge 0.2.1</footer>
+<script nonce="@@NONCE@@">
 'use strict';
+document.querySelectorAll('textarea[readonly]').forEach(t=>t.addEventListener('click',()=>t.select()));
 let data=@@DATA@@;
 const buttons=document.querySelectorAll('nav button');
 const statusLine=document.querySelector('#status');
@@ -184,7 +186,7 @@ document.querySelectorAll('.plots').forEach(container=>{
   const view={minute:null,plots:[],link,key:article.dataset.key};views.push(view);
   for(const [index,name,color,unit] of [[1,'Temperatuur','#ff963c',' °C'],[2,'Luchtvochtigheid','#43c6ff','%']]){
     const box=document.createElement('section');
-    box.innerHTML='<div class="row"><h2>'+name+'</h2><time></time></div><strong style="color:'+color+'"></strong><canvas tabindex="0" role="slider" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="1435"></canvas><div class="stats"></div>';
+    box.innerHTML='<div class="row"><h2>'+name+'</h2><time></time></div><strong></strong><canvas tabindex="0" role="slider" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="1435"></canvas><div class="stats"></div>';
     container.append(box);
     const canvas=box.querySelector('canvas');
     controls(canvas,view);view.plots.push({index,box,canvas,color,unit});
