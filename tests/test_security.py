@@ -105,6 +105,34 @@ class Local(unittest.TestCase):
         self.enterContext(patch.object(b, "active", (self.m,)))
         self.now = datetime.now(b.TZ).replace(microsecond=0)
 
+    def test_recent_previous_day_filters_label_and_range(self):
+        day = self.now.date() - timedelta(days=1)
+        page = Mock()
+        chart = page.frame_locator.return_value.locator.return_value
+        chart.bounding_box.return_value = {"width": 800, "height": 400}
+        chart.first.evaluate.side_effect = ["Today 00:00 15°", "Gisteren 23:50 81°"] + ["Yesterday 23:55 19,9°C"] * 18
+        points = self.m.read_recent(page, "temperature", day, True)
+        self.assertEqual([(t.date(), t.hour, t.minute, v) for t,v in points.items()], [(day,23,55,19.9)])
+
+    def test_recent_today_hidden_tooltips(self):
+        page = Mock()
+        chart = page.frame_locator.return_value.locator.return_value
+        chart.bounding_box.return_value = {"width": 480, "height": 240}
+        chart.first.count.return_value = 0
+        self.assertEqual(self.m.read_recent(page, "humidity", self.now.date()), {})
+        chart.first.evaluate.assert_not_called()
+
+    def test_yesterday_full_day_both_channels(self):
+        day = datetime(2024,1,16).date()
+        page = Mock()
+        chart = page.frame_locator.return_value.locator.return_value
+        for kind, label, value in (("temperature","19,9°",19.9),("humidity","66%",66)):
+            chart.evaluate.return_value = [f"Gisteren {i//60:02}:{i%60:02} {label}" for i in range(0,1440,5)]
+            points = self.m.read_day(page, kind, day, True)
+            self.assertEqual(len(points), 288)
+            self.assertEqual(set(points.values()), {value})
+            self.assertEqual(max(points).strftime("%H:%M"), "23:55")
+
     def request(self, path="/", ip="172.30.32.2"):
         req = Mock(path=path, client_address=(ip,1))
         b.GraphHandler.do_GET(req)
