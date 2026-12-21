@@ -250,15 +250,27 @@ class SyncState:
     def __init__(self):
         self.lock = Lock()
         self.wake = Event()
+        self.archiving = False
         self.done = self.total = 0
         self.phase = "starting"
         self.failures = 0
         self.manual_after = 0
         self.token = secrets.token_urlsafe(24)
 
+    def start_archive(self):
+        with self.lock:
+            if self.archiving or self.wake.is_set():
+                return False
+            self.archiving = True
+            return True
+
+    def end_archive(self):
+        with self.lock:
+            self.archiving = False
+
     def request(self):
         with self.lock:
-            if self.phase not in ("ready", "waiting", "failed", "partial"):
+            if self.archiving or self.phase not in ("ready", "waiting", "failed", "partial"):
                 return 409
             now = time.monotonic()
             if now < self.manual_after:
@@ -306,7 +318,7 @@ class SyncState:
                 percent = 0
             elif self.phase in ("reading", "history", "saving"):
                 percent = min(99, 100*self.done//max(1,self.total))
-            return dict(phase=self.phase, percent=percent, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
+            return dict(phase=self.phase, archiving=self.archiving, percent=percent, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
 
 
 sync = SyncState()
@@ -467,7 +479,7 @@ class Meter:
         return punten
 
     def read_archive(self, page, kind, day, deadline):
-        """Short chunks let a manual or scheduled read interrupt a long scan."""
+        """Read the chart in short batches."""
         frame=page.frame_locator(f'iframe[src*="thermohygrometer_{self.key}_{kind}.html"]')
         chart=frame.locator("canvas#chart")
         chart.scroll_into_view_if_needed(timeout=6000)
@@ -781,7 +793,7 @@ def refresh(page, known, primary, manual=False):
 
 
 class Backfill:
-    """One history tab in the signed-in context. Only runs in the reader's idle time."""
+    """One history tab in the signed-in context. Owns the reader until the scan finishes or pauses."""
     def __init__(self):
         self.page = None
         self.signature = None
@@ -851,6 +863,8 @@ class Backfill:
                         meter.archive_note = ""
                 meter.log("Archiefscan",day,kind,len(points))
             except InterruptedError:
+                if not sync.wake.is_set() and time.monotonic() < deadline:
+                    raise
                 return
             except Exception as exc:
                 meter.log("Archiefscan",day,kind,type(exc).__name__)
@@ -916,7 +930,7 @@ class Backfill:
             elif self.offset < 30:
                 for m in meters:
                     self.update_coverage(m,today)
-                    m.backfill = "Historie tijdelijk onderbroken voor actuele metingen"
+                    m.backfill = "Historie onderbroken"
         except Exception as exc:
             self.close()
             self.failures += 1
@@ -930,14 +944,20 @@ class Backfill:
                 m.backfill = f"{self.stage} mislukt · nieuwe poging vanaf {retry:%H:%M:%S}"
 
     def idle(self, main, meters, seconds):
-        """Use only the remaining interval. A live refresh always wins."""
-        end = time.monotonic()+seconds
-        while not sync.wake.is_set() and end-time.monotonic()>3:
-            self.run(main,meters,end-time.monotonic())
-            if not self.retry_at or self.retry_at >= end-3:
-                break
-            if sync.wake.wait(max(0,self.retry_at-time.monotonic())):
-                break
+        """The live interval limits retry waits, never an active archive scan."""
+        if not sync.start_archive():
+            return
+        try:
+            end = time.monotonic()+seconds
+            while not sync.wake.is_set():
+                self.run(main, meters, float("inf"))
+                if not self.retry_at or self.retry_at >= end-3:
+                    break
+                if sync.wake.wait(max(0,self.retry_at-time.monotonic())):
+                    break
+        finally:
+            self.close()
+            sync.end_archive()
 
 
 def chart_data(meters):
@@ -1152,7 +1172,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.8')
+    print('Climate Bridge 0.3.9')
     warn_transport(cfg)
     known = {}
     primary = primary_id()

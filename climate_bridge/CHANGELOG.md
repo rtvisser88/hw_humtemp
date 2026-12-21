@@ -1,3 +1,8 @@
+# 0.3.9
+
+- De historiescan krijgt voorrang. Automatische en handmatige uitlezingen wachten tot de scan klaar is of pauzeert.
+- **Sync** toont de pauze. Tijdens de scan is **Ophalen** uitgeschakeld. De laatst bekende waarden blijven zichtbaar.
+
 # 0.3.8
 
 - Een onderbroken archiefscan kan opnieuw starten tussen twee reguliere uitlezingen. Handmatig verversen houdt voorrang.
