@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 from datetime import date
 import sqlite3
 import hashlib
+import secrets
+import itertools
 from archive_db import Archive, PERIODS
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
@@ -45,18 +47,30 @@ def send(batch):
                   auth=dict(username=cfg['mqtt_user'],password=cfg['mqtt_password']),
                   tls={'cert_reqs':ssl.CERT_REQUIRED} if cfg['mqtt_tls'] else None)
 
+def check_login_origin(page):
+    if urlsplit(page.url)[:2] != ("https", "hwenergy.app"):
+        raise LoginError
+
+
+def warn_transport(options):
+    if (options["publish"] and not options["mqtt_tls"] and
+            options["mqtt_host"].lower() not in ("core-mosquitto", "localhost", "127.0.0.1", "::1")):
+        print("Let op, MQTT zonder TLS. Gebruik TLS op een extern netwerk.")
+
+
 def login(page, cfg):
     page.goto(URL, wait_until="domcontentloaded")
     page.locator('input[type=password]:visible, #homeSelect:visible').first.wait_for()
     password = page.locator('input[type=password]:visible').first
     if password.is_visible():
-        if urlsplit(page.url)[:2] != ("https", "hwenergy.app"):
-            raise LoginError
+        check_login_origin(page)
         page.locator('input[type=email]:visible, input[type=text]:visible, input:not([type]):visible').first.fill(cfg["hw_user"])
+        check_login_origin(page)
         password.fill(cfg["hw_password"])
         submit = page.locator('button[type=submit]:visible, input[type=submit]:visible').first
         if not submit.count():
             submit = page.get_by_text(re.compile(r"^(log\s?in|inloggen|aanmelden|sign in)$", re.I)).first
+        check_login_origin(page)
         if submit.count() and submit.is_visible():
             submit.click()
         else:
@@ -66,6 +80,7 @@ def login(page, cfg):
         except Exception as exc:
             raise LoginError from exc
     page.locator("#homeSelect").wait_for()
+    check_login_origin(page)
     day=page.get_by_text(re.compile("^(Day|Dag)$",re.I))
     for control in day.all():
         if control.is_visible():
@@ -189,10 +204,14 @@ def parse_points(teksten,soort,dag,gisteren,nu):
 
 
 active = ()
+meter_numbers = itertools.count(1)
 
 
 class Meter:
     def __init__(self, key, primary):
+        if not re.fullmatch("[0-9a-f]{12}", key):
+            raise ValueError("Ongeldige meter-ID")
+        self.number = next(meter_numbers)
         self.key = key
         self.legacy = legacy if legacy.get('id') == key else {}
         options = cfg if primary else {}
@@ -204,6 +223,14 @@ class Meter:
         self.entity = options.get('history_entity') or 'sensor.climate_' + suffix + '_daghistorie'
         self.cache = ROOT / key
         self.cache.mkdir(mode=0o700, exist_ok=True)
+        if self.cache.is_symlink():
+            raise OSError("Ongeldige opslagmap")
+        self.cache.chmod(0o700)
+        for file in self.cache.iterdir():
+            if file.is_symlink():
+                raise OSError("Ongeldig bestand")
+            if file.is_file() and file.name.startswith("klimaat"):
+                file.chmod(0o600)
         self.load_cache()
         self.export_id = hashlib.sha256(key.encode()).hexdigest()[:16]
         self.archive = Archive(self.cache, TZ)
@@ -227,7 +254,7 @@ class Meter:
         return True
 
     def log(self, *args):
-        print('[' + self.name + ' · ' + self.key[-6:] + ']', *args)
+        print(f"[Meter {self.number}]", *args)
 
     def publish(self,t,temp,vocht):
         data=dict(temperature=temp,humidity=vocht,meettijd=t.isoformat())
@@ -259,10 +286,10 @@ class Meter:
 
     def panel(self):
         out='<section><h2>Installatie</h2><p>Open in Home Assistant het tabblad Documentatie van Climate Bridge voor alle stappen en instellingen.</p>'
-        out+='<details><summary>Dashboardkaart</summary><p>Kopieer de volledige YAML naar een handmatige kaart. Controleer de geregistreerde sensor-ID.</p><textarea readonly onclick="this.select()" rows="9">'+escape(self.dashboard_text())+'</textarea></details>'
+        out+='<details><summary>Dashboardkaart</summary><p>Kopieer de volledige YAML naar een handmatige kaart. Controleer de geregistreerde sensor-ID.</p><textarea readonly rows="9">'+escape(self.dashboard_text())+'</textarea></details>'
         code=self.transfer_code()
         if code:
-            out+='<details><summary>Overstapcode</summary><p>Alleen voor de overstap naar je eigen GitHub-app. Kopieer deze privécode en deel hem niet.</p><textarea readonly onclick="this.select()" rows="4">'+escape(code)+'</textarea></details>'
+            out+='<details><summary>Overstapcode</summary><p>Alleen voor de overstap naar je eigen GitHub-app. Kopieer deze privécode en deel hem niet.</p><textarea readonly rows="4">'+escape(code)+'</textarea></details>'
         return out+'</section>'
 
     def read_recent(self,page, soort, dag, gisteren=False):
@@ -329,7 +356,7 @@ class Meter:
             if extra:
                 if not gisteren or len(extra)>=270:
                     self.scans[k]=time.monotonic()
-                self.log("Dagscan",dag,soort,len(extra),min(extra).strftime("%H:%M"),max(extra).strftime("%H:%M"))
+                self.log("Dagscan",dag,soort,len(extra))
             else:
                 self.log("Geen bevestigde punten",dag,soort)
         except Exception as fout:
@@ -352,13 +379,14 @@ class Meter:
             series[soort]=sorted([int(t),v] for d in dagen for t,v in self.history.get(d,{}).get(soort,{}).items())
         archived = self.archive_save()
         payload=json.dumps(series,separators=(",",":"))
-        if payload==self.last_sent:
+        if payload==self.last_sent and not getattr(self, "retry_cache", False):
             return
+        self.retry_cache = not archived
         if archived:
             tmp=self.history_file.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.history))
             tmp.replace(self.history_file)
-        if not cfg.get("publish"):
+        if not cfg.get("publish") or payload==self.last_sent:
             return
         uid=self.base.replace('/','_')+"_daghistorie"
         topic=self.base+"/historie"
@@ -438,7 +466,7 @@ class Meter:
     def report(self, points, day):
         try:
             t, temp, h = self.finish(*points, day)
-            self.log('Meettijd', t.isoformat(), 'Temperatuur', temp, 'Luchtvochtigheid', h)
+            self.log('Meetpaar ontvangen')
             if cfg['publish']:
                 self.publish(t, temp, h)
                 self.log('MQTT verzonden')
@@ -494,10 +522,10 @@ def refresh(page, known, primary):
                     meter.log('Conflicterend MQTT-topic of historie-ID. Controleer de hoofdinstellingen.')
                     continue
                 known[key] = meter
-                meter.log('Historie-entiteit', meter.entity)
+                meter.log('Historie-entiteit ingesteld')
             selected.append(known[key])
         except OSError as exc:
-            print('Opslag mislukt', key[-6:], type(exc).__name__)
+            print('Opslag mislukt', type(exc).__name__)
     active = tuple(selected)
     day = local_date()
     points = {m: ({}, {}) for m in selected}
@@ -564,12 +592,12 @@ def chart_data(meters):
     return dict(days=days, meters=result)
 
 
-def chart_page(meters, snapshot):
+def chart_page(meters, snapshot, nonce=""):
     logo = base64.b64encode(Path(__file__).with_name('logo.png').read_bytes()).decode()
     panels = ''.join('<article data-key="'+m.export_id+'"><small>'+escape(m.name)+' · '+m.key[-6:]+
                      '</small><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
     template = Path(__file__).with_name('charts.html').read_text()
-    return (template.replace('@@LOGO@@', logo)
+    return (template.replace('@@NONCE@@', nonce).replace('@@LOGO@@', logo)
             .replace('@@DATA@@', json.dumps(snapshot).replace('<', r'\u003c'))
             .replace('@@PANELS@@', panels)).encode()
 
@@ -583,8 +611,24 @@ class GraphHandler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         meters = active
-        query = urlsplit(str(self.path)).query
-        params = parse_qs(query, keep_blank_values=True)
+        nonce = secrets.token_urlsafe(24)
+        try:
+            parts = urlsplit(self.path)
+            if parts.path != "/" or parts.scheme or parts.netloc:
+                self.send_error(404)
+                return
+            query = parts.query
+            params = parse_qs(query, keep_blank_values=True, max_num_fields=3)
+            if query not in ("", "data") and (
+                set(params) not in ({"end","period"}, {"end","period","csv"})
+                or any(len(v) != 1 for v in params.values())
+                or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", params["end"][0])
+                or params["period"][0] not in ("1","7","30","365")
+            ):
+                raise ValueError
+        except ValueError:
+            self.send_error(400)
+            return
         if "end" in params or "csv" in params or "period" in params:
             try:
                 end = date.fromisoformat(params["end"][0])
@@ -616,12 +660,17 @@ class GraphHandler(BaseHTTPRequestHandler):
             data = json.dumps(snapshot).encode()
             mime = 'application/json'
         else:
-            data = chart_page(meters, chart_data(meters))
+            data = chart_page(meters, chart_data(meters), nonce)
             mime = 'text/html'
         self.send_response(200)
         if mime == "text/csv":
             self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Type", mime+"; charset=utf-8")
+        self.send_header("Content-Security-Policy",
+                         f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+                         "img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
@@ -632,11 +681,14 @@ def start_server():
     Thread(target=server.serve_forever,daemon=True).start()
 
 def main():
+    os.umask(0o077)
     global cfg,legacy,MAX_AGE,INTERVAL,TZ,ROOT
     config=Path('/data/options.json')
     migration=Path('migration.json')
-    legacy=json.loads(migration.read_text()) if migration.exists() else {}
     try:
+        legacy=json.loads(migration.read_text()) if migration.exists() else {}
+        if legacy and not re.fullmatch("[0-9a-f]{12}", legacy["id"]):
+            raise ValueError
         cfg=settings(json.loads(config.read_text()))
         if cfg.get('migration_profile'):
             legacy=parse_profile(cfg['migration_profile'])
@@ -650,14 +702,17 @@ def main():
         if legacy:
             cfg['device_id']=cfg['device_id'] or legacy['id']
         TZ=ZoneInfo(cfg['timezone'])
-    except ValueError as exc:
-        raise SystemExit(str(exc))
+    except (ValueError, TypeError, OSError, AttributeError):
+        raise SystemExit('Controleer de configuratie en eventuele overstapcode.') from None
     except KeyError:
         raise SystemExit('Controleer de tijdzone en appopties.')
     MAX_AGE=cfg['max_age_minutes']*60
     INTERVAL=cfg['interval_seconds']
     ROOT=Path('/data/climate-cache')
     ROOT.mkdir(mode=0o700,exist_ok=True)
+    if ROOT.is_symlink():
+        raise SystemExit('Ongeldige opslagmap')
+    ROOT.chmod(0o700)
     if os.getuid()==0:
         u=pwd.getpwnam('climate')
         os.chown(ROOT,u.pw_uid,u.pw_gid)
@@ -665,6 +720,8 @@ def main():
         if legacy and migration.is_file():
             dest=ROOT/legacy['id']
             dest.mkdir(mode=0o700,exist_ok=True)
+            if dest.is_symlink():
+                raise SystemExit('Ongeldige opslagmap')
             os.chown(dest,u.pw_uid,u.pw_gid)
             if not (dest/'.migrated').exists():
                 for f in Path('/data').iterdir():
@@ -676,7 +733,8 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.2.0')
+    print('Climate Bridge 0.2.1')
+    warn_transport(cfg)
     known = {}
     primary = primary_id()
     try:
@@ -684,7 +742,8 @@ def main():
     except OSError:
         print('Webinterface kon niet starten')
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
+        browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'],
+                                   env={k: os.environ[k] for k in ("PATH","HOME","LANG","TZ","TMPDIR") if k in os.environ})
         page=browser.new_page(timezone_id=cfg['timezone'],locale='en-GB',viewport={'width':1363,'height':940})
         page.set_default_timeout(20000)
         while True:
@@ -692,7 +751,9 @@ def main():
                 login(page,cfg)
                 primary = refresh(page, known, primary)
             except LoginError:
-                raise SystemExit('Aanmelding niet bevestigd. Controleer het account.')
+                print("Aanmelding niet bevestigd. Controleer het account. Pauze van 5 minuten.")
+                time.sleep(300)
+                raise SystemExit(1) from None
             except WaitForPair:
                 print('Nog geen recent meetpaar.')
             except Exception as exc:
@@ -702,4 +763,7 @@ def main():
             time.sleep(INTERVAL)
 
 if __name__=='__main__':
-    main()
+    try:
+        main()
+    except Exception as exc:
+        raise SystemExit("App gestopt: " + type(exc).__name__) from None

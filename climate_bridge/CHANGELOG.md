@@ -1,3 +1,10 @@
+# 0.2.1
+
+- Logboeken tonen tijdelijke meternummers en laten de waarden en namen weg.
+- Extra controles bij aanmelden, via Ingress en bij CSV-export. Een externe MQTT-verbinding zonder TLS geeft een waarschuwing.
+- Strengere lokale bestandsrechten en een integriteitscontrole voor bestaande SQLite-archieven.
+- Nieuwere Debian-basis en uitgebreidere automatische tests. Configuratie, opslagindeling en MQTT-topics blijven gelijk.
+
 # 0.2.0
 
 - Lokaal SQLite-archief per meter met automatische import van de beschikbare metingen uit 0.1.9.
