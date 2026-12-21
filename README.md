@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.5
+# Climate Bridge 0.3.6
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,11 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.6
+
+- De archiefscan kan een tweede tabblad openen binnen dezelfde browsersessie om oudere dagen op te halen.
+- Na afloop verdwijnt het voortgangspercentage. Waarschuwingen over ontbrekende metingen blijven zichtbaar.
 
 ## Nieuw in 0.3.5
 

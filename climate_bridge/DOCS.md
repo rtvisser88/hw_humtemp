@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.5
+# Climate Bridge 0.3.6
 
 - Bij ophalen zie je het percentage afgehandelde taken (grafieken en verwerking per meter). Bij de historie zie je apart het percentage gecontroleerde dagen van de laatste 30 dagen. Ook na controle kunnen brongegevens ontbreken.
 
