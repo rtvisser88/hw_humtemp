@@ -1,6 +1,6 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-trixie
 COPY requirements.txt /tmp/requirements.txt
-RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates fonts-liberation tzdata \
+RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends chromium ca-certificates fonts-liberation tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r /tmp/requirements.txt \
     && useradd --create-home --uid 10001 climate

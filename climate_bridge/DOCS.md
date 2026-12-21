@@ -1,8 +1,16 @@
-# Climate Bridge 0.2.0
+# Climate Bridge 0.2.1
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Via MQTT krijg je per meter twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
 
 **Heb je de lokale versie al?** Lees eerst ‘Overstappen’ onderaan. Laat de twee versies nooit tegelijk publiceren voor dezelfde meter.
+
+## Testversie 0.2.1
+
+Maak voor de proef een back-up inclusief appgegevens. Test bij voorkeur met een kopie in een geïsoleerde Home Assistant-omgeving. Laat de productieversie en testversie nooit tegelijk naar dezelfde MQTT-topics publiceren. Controleer na opstarten de bestaande meter, een oudere dag, de CSV, beide actuele waarden en de bestaande entiteits-ID’s. Herstart en controleer de historie opnieuw. Herstel bij problemen de back-up van 0.2.0.
+
+Er zijn geen nieuwe verplichte opties. Logboeken gebruiken tijdelijke meternummers. Controleer meetwaarden en tijdstippen in de webinterface. Bij een onbevestigde login volgt een pauze van vijf minuten voordat de app afsluit. Controleer dan het account. De waarschuwing voor een externe MQTT-broker zonder TLS verandert de instellingen niet. Stem TLS en poort af met je brokerbeheerder.
+
+Meer informatie in [Privacy](https://github.com/rtvisser88/hw_humtemp/blob/main/PRIVACY.md) en [Veilig melden](https://github.com/rtvisser88/hw_humtemp/blob/main/SECURITY.md).
 
 ## Lokaal archief en CSV
 
@@ -41,7 +49,7 @@ Ontbreekt een meter? Bekijk of beide daggrafieken zichtbaar zijn. Zie je alleen 
 
 ## 3. Test zonder MQTT
 
-Open **Logboek** en wacht de eerste ronde af. Die kan enkele minuten duren. Controleer de regels met *Dagscan*, *Meettijd* en *Historie-entiteit*. Vergelijk de temperatuur, luchtvochtigheid en vooral het tijdstip met stap 1. De app combineert alleen metingen met dezelfde tijd. Een meetpunt van gisteren kan rond middernacht tijdelijk het laatste geldige punt zijn.
+Open **Logboek** en wacht de eerste ronde af. Die kan enkele minuten duren. Controleer de regels met *Dagscan*, *Meetpaar ontvangen* en *Historie-entiteit ingesteld*. Vergelijk in de webinterface de temperatuur, luchtvochtigheid en vooral het tijdstip met stap 1. De app combineert alleen metingen met dezelfde tijd. Een meetpunt van gisteren kan rond middernacht tijdelijk het laatste geldige punt zijn.
 
 Open **Info → Webinterface openen**. Hier vind je na een geslaagde scan de interactieve grafieken van vandaag en gisteren en een dashboardvoorbeeld. De uitlezing zelf vereist geen MQTT. Ga verder voor de drie entiteiten in Home Assistant.
 
