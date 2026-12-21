@@ -1,3 +1,8 @@
+# 0.3.6
+
+- De archiefscan kan een tweede tabblad openen binnen dezelfde browsersessie om oudere dagen op te halen.
+- Na afloop verdwijnt het voortgangspercentage. Waarschuwingen over ontbrekende metingen blijven zichtbaar.
+
 # 0.3.5
 
 - Bij ophalen zie je het percentage afgehandelde taken (grafieken en verwerking per meter). Bij de historie zie je apart het percentage gecontroleerde dagen van de laatste 30 dagen. Ook na controle kunnen brongegevens ontbreken.

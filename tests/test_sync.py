@@ -209,6 +209,7 @@ class Synchronization(unittest.TestCase):
             page.evaluate("refresh()")
             self.assertEqual(page.locator("#network").inner_text(),"")
             self.assertEqual(page.locator("time").first.inner_text(),"00:05")
+            self.assertEqual(page.locator("#progress").inner_text(),"Synchronisatie voltooid")
             page.locator("#refresh").tap()
             page.get_by_text("Ophalen aangevraagd… · 0%",exact=True).wait_for()
             self.assertTrue(self.sync.wake.is_set())

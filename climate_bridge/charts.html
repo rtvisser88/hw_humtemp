@@ -105,7 +105,7 @@ header{gap:10px}
 <div class="setup">
 <p>Open in Home Assistant het tabblad <b>Documentatie</b> van Climate Bridge voor alle stappen en instellingen.</p>
 @@CARDS@@
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.5</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.6</footer>
 </div>
 </dialog>
 <script nonce="@@NONCE@@">
@@ -419,7 +419,7 @@ function showSync(){
   const {phase,cooldown}=data.sync;
   progress.dataset.state=phase;
   const percent=phase==='queued'?0:data.sync.percent;
-  const suffix=Number.isInteger(percent)?' · '+percent+'%':'';
+  const suffix=Number.isInteger(percent) && percent<100?' · '+percent+'%':'';
   progress.textContent=(messages[phase]||'Status onbekend')+suffix;
   syncButton.disabled=posting||busy()||cooldown>0||phase==='retry'||phase==='login_error';
   syncButton.setAttribute('aria-busy',String(posting||busy()));

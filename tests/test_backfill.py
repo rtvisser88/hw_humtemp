@@ -123,7 +123,7 @@ class BackfillTests(unittest.TestCase):
             self.job.run(self.main,(self.m,),300)
             self.assertEqual(missing.call_args.args[0],self.today-timedelta(days=29))
             self.main.context.new_page.assert_not_called()
-            self.assertIn("100%",self.m.backfill)
+            self.assertEqual(self.m.backfill,"Historie gecontroleerd")
 
     def test_manual_interrupt(self):
         b.sync.wake.set()
@@ -141,6 +141,25 @@ class BackfillTests(unittest.TestCase):
         b.sync.wake.set()
         with self.assertRaises(InterruptedError):
             self.m.read_archive(page,"temperature",self.day,float("inf"))
+
+    def test_browser_archive_in_dashboard_context(self):
+        with b.sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path="/usr/bin/chromium")
+            page=b.open_dashboard(browser)
+            page.context.route("**/*",lambda route:route.fulfill(
+                content_type="text/html",body='<div id="homeSelect">Home</div><iframe src="/thermohygrometer_test.html"></iframe>'
+                if route.request.url==b.URL else "<p>Chart</p>"))
+            page.goto(b.URL)
+            page.evaluate("localStorage.setItem('test','shared')")
+            with patch.object(b,"navigate",return_value=True),patch.object(self.m,"read_archive",
+                    return_value={datetime.combine(self.day,datetime.min.time(),tzinfo=b.TZ):20}):
+                self.job.step(page,(self.m,),self.today,float("inf"))
+            self.assertEqual(self.job.page.evaluate("localStorage.getItem('test')"),"shared")
+            self.assertEqual(len(page.context.pages),2)
+            self.assertEqual(self.job.offset,3)
+            self.job.close()
+            self.assertFalse(page.is_closed())
+            browser.close()
 
     def test_browser_previous(self):
         with b.sync_playwright() as pw:

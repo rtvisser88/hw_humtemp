@@ -833,7 +833,7 @@ class Backfill:
             if self.offset >= 30:
                 self.close()
                 for m in meters:
-                    m.backfill = "Historie gecontroleerd · 100% · niet alle meetpunten beschikbaar" if m in self.gaps else "Historie gecontroleerd · 100%"
+                    m.backfill = "Historie gecontroleerd · niet alle meetpunten beschikbaar" if m in self.gaps else "Historie gecontroleerd"
         except Exception as exc:
             self.close()
             self.failures += 1
@@ -994,6 +994,13 @@ def start_server():
     server = ThreadingHTTPServer(("0.0.0.0",8099),GraphHandler)
     Thread(target=server.serve_forever,daemon=True).start()
 
+def open_dashboard(browser):
+    context=browser.new_context(timezone_id=cfg['timezone'],locale='en-GB',viewport={'width':1363,'height':940})
+    page=context.new_page()
+    page.set_default_timeout(20000)
+    return page
+
+
 def main():
     os.umask(0o077)
     global cfg,legacy,MAX_AGE,INTERVAL,TZ,ROOT
@@ -1047,7 +1054,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.5')
+    print('Climate Bridge 0.3.6')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
@@ -1058,8 +1065,7 @@ def main():
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'],
                                    env={k: os.environ[k] for k in ("PATH","HOME","LANG","TZ","TMPDIR") if k in os.environ})
-        page=browser.new_page(timezone_id=cfg['timezone'],locale='en-GB',viewport={'width':1363,'height':940})
-        page.set_default_timeout(20000)
+        page=open_dashboard(browser)
         backfill = Backfill()
         while True:
             manual = sync.begin()
