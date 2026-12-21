@@ -8,19 +8,19 @@
 body{margin:auto;max-width:860px;background:#0d1721;color:#f4f9fc;padding:18px 14px 36px;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums;color-scheme:dark}
 header,nav,.row,.stats{display:flex;align-items:center;justify-content:space-between;gap:6px}
 h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:16px;font-weight:600}
-header img{width:53px;border-radius:14px}
+header img{width:38px;border-radius:11px}
 small,summary{color:#7edcff;font-size:14px}p,footer,.stats,time{color:#abc0d0;font-size:13px}
-nav{margin:18px 0 8px}button{background:#203243;color:inherit;border:0;border-radius:12px;min-width:42px;height:42px;font:600 14px system-ui;cursor:pointer}
+nav{margin:0}button{background:#203243;color:inherit;border:0;border-radius:12px;min-width:42px;height:42px;font:600 14px system-ui;cursor:pointer}
 nav button:nth-child(-n+2){flex:1;padding:0 2px}
 nav button:nth-child(4){flex:0 0 56px;padding:0;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:350px){nav{gap:4px}nav button{font-size:12px;padding:0}}
 button[aria-pressed=true]{background:#8adfff;color:#08212e}
 button:disabled{opacity:.42}
-article{margin-top:22px}.meter-head,.downloads{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+article{margin-top:14px}.meter-head,.downloads{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
 .identity{min-width:0;flex:1 1 112px}
 .meter-name{font-size:18px;font-weight:600;color:#7edcff;overflow-wrap:anywhere}
 .meter-id{display:block;color:#abc0d0;font:12px/1.5 ui-monospace,monospace;letter-spacing:.04em}
-.downloads{gap:12px;margin-left:auto}
+.downloads{gap:16px;justify-content:flex-end}
 section{margin:10px 0 16px;padding:14px;background:#182735;border:1px solid #293d4d;border-radius:18px}
 strong{font-size:25px;line-height:1.3}
 canvas{display:block;width:100%;height:182px;touch-action:pan-y;cursor:crosshair;outline-offset:2px}
@@ -37,7 +37,7 @@ input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;
 .tabs button[aria-pressed=true]{color:#10202a;background:#8adfff}
 .stats{flex-wrap:wrap}.stats span{white-space:nowrap}
 .plots strong{color:var(--ink)}.hot{--ink:#ffab60}.blue{--ink:#6ed4ff}.mint{--ink:#57e7bb}.purple{--ink:#c5abff}
-.band{border-radius:12px;padding:10px 12px;background:#182735;font-size:14px;margin-top:12px;border-left:5px solid #6c8499}
+.band{border-radius:12px;padding:5px 10px;background:#182735;font-size:13px;margin-top:10px;border-left:3px solid #6c8499}
 .band[data-level="2"]{border-color:#57e7bb}.band[data-level="1"],.band[data-level="3"]{border-color:#ffab60}
 .band[data-level="0"],.band[data-level="4"]{border-color:#ff7098}
 
@@ -45,30 +45,43 @@ input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;
 #until{-webkit-appearance:none;appearance:none;line-height:42px;text-align:left}
 #until::-webkit-date-and-time-value{text-align:left;line-height:42px;margin:0}
 #until::-webkit-datetime-edit{padding:0}
-.syncrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 4px}
-#progress{color:#8adfff;font-size:14px}
+header{gap:10px}
+.calendar{border-bottom:1px solid #293d4d}
+.calendar summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;font-size:13px;list-style:none}
+.calendar summary::-webkit-details-marker{display:none}
+.calendar summary::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 3px 4px auto}
+.calendar[open] summary::after{transform:rotate(225deg);margin-bottom:0}
+.period{margin-top:0}
+#network:empty,#status:empty,.delayed:empty{display:none}
+#network,.delayed{margin-top:6px}
+#progress{flex:1;color:#8adfff;font-size:14px}
 #progress[data-state=ready]{color:#57e7bb}
 #progress[data-state=failed],#progress[data-state=login_error],#progress[data-state=retry],#progress[data-state=partial],#progress[data-state=waiting],#network,.delayed{color:#ffce85}
 #refresh{padding:0 12px;flex-shrink:0;min-height:44px}
-.stamps{clear:both;display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px;padding-top:6px;color:#bbceda;font-size:13px}
-.stamps span{display:grid}.stamps b{color:#f4f9fc;font-size:15px;font-weight:550}
+.stamps{display:flex;flex-wrap:wrap;gap:4px 14px;text-align:right;color:#bbceda;font-size:12px}
+.stamps span{display:grid}.stamps b{color:#f4f9fc;font-size:13px;font-weight:550}
+@media(max-width:365px){.identity{flex-basis:86px}.stamps{gap:8px}.stamps b{font-size:12px}.meter-head{gap:6px}}
 @media(max-width:350px){.period input,.period select{padding-inline:3px}}
 </style>
-<header><div><h1>Climate Bridge</h1><p id="date"></p></div><img alt="" src="data:image/png;base64,@@LOGO@@"></header>
+<header>
+<img alt="Climate Bridge" src="data:image/png;base64,@@LOGO@@">
+<p id="progress" role="status"></p><button id="refresh" type="button">↻ Ophalen</button>
+</header>
+<p id="network" role="status"></p>
+<p id="status" role="status"></p>
+<div class="tabs" role="group" aria-label="Grafieken">
+<button aria-pressed="true">Overzicht</button><button>Klimaat</button><button>Trends</button><button hidden>Ruimte</button>
+</div>
 <nav aria-label="Dag en vergroting">
 <button>Gisteren</button><button>Vandaag</button><button aria-label="Uitzoomen">−</button>
 <button aria-label="Hele dag">24 u</button><button aria-label="Inzoomen">+</button>
 </nav>
+<details class="calendar">
+<summary aria-label="Datum en periode"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg><span id="date"></span></summary>
 <div class="period"><label>Einddatum<input type="date" id="until" min="1970-01-01"></label><label>Periode<select id="period"><option value="1">1 dag</option><option value="7">7 dagen</option><option value="30">30 dagen</option><option value="365">365 dagen</option></select></label></div>
-<div class="tabs" role="group" aria-label="Grafieken">
-<button aria-pressed="true">Overzicht</button><button>Klimaat</button><button>Trends</button><button hidden>Ruimte</button>
-</div>
-<p id="hint">Veeg over de grafiek voor de meetwaarden. Zoom met twee vingers of met + en −.</p>
-<div class="syncrow"><p id="progress" role="status"></p><button id="refresh" type="button">↻ Ophalen</button></div>
-<p id="network" role="status"></p>
-<p id="status" role="status"></p>
+</details>
 <main>@@PANELS@@</main>
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.2</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.3</footer>
 <script nonce="@@NONCE@@">
 'use strict';
 document.querySelectorAll('textarea[readonly]').forEach(t=>t.addEventListener('click',()=>t.select()));
@@ -80,7 +93,6 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let day=1, start=0, span=1440, focusView=null;
 const views=[];
 const until=document.querySelector('#until'), period=document.querySelector('#period');
-const hint=document.querySelector('#hint'), dayHint=hint.textContent;
 let last=data.days[1], count=1, archive=null, request=0;
 until.max=last;
 const nl=d=>d.split('-').reverse().join('-');
@@ -232,10 +244,12 @@ document.querySelectorAll('.plots').forEach(container=>{
   view.band.className='band';
   view.stamps=document.createElement('div');
   view.stamps.className='stamps';
-  view.stamps.innerHTML='<span>Laatste synchronisatie<b></b></span><span>Laatste meting<b></b></span>';
+  view.stamps.innerHTML='<span>Bijgewerkt<b></b></span><span>Meting<b></b></span>';
   view.warning=document.createElement('p');
   view.warning.className='delayed';
-  container.before(view.stamps,view.warning,view.band);
+  article.querySelector('.meter-head').append(view.stamps);
+  container.before(view.warning,view.band);
+  container.after(downloads);
 });
 const groups=[
   [[1,'Temperatuur','hot',' °C'],[2,'Luchtvochtigheid','blue','%']],
@@ -279,13 +293,12 @@ tabs.forEach((b,i)=>b.onclick=()=>switchGroup(i));
 function render(){
   until.value=last;period.value=String(count);
   document.querySelector('#date').textContent=count===1?
-    nl(last)+' · '+clock(start)+' – '+clock(start+span):nl(dateAt(0))+' – '+nl(last);
+    nl(last)+' · '+clock(start)+' – '+clock(start+span):nl(dateAt(0))+' – '+nl(last)+' · daggemiddelden';
   buttons.forEach((b,i)=>{if(i<2)b.setAttribute('aria-pressed',String(count===1 && data.days[i]===last))});
   const width=count>1?1440:span;
   buttons[3].textContent=width%60?Math.floor(width/60)+'u'+String(width%60).padStart(2,'0'):width/60+' u';
   buttons[3].title=count>1?'Geselecteerde dag openen':'Hele dag tonen';
   buttons[2].disabled=count>1||span===1440;buttons[4].disabled=count>1||span===60;
-  hint.textContent=count===1?dayHint:'Elke stip is een daggemiddelde. Veeg naar een datum en tik op 24 u om die dag te openen. De statistieken gelden voor de getoonde daggemiddelden.';
   if(!views.length)statusLine.textContent='Wachten op de eerste meter…';
   views.forEach((v,i)=>{
     const meter=data.meters[i];

@@ -872,7 +872,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.2')
+    print('Climate Bridge 0.3.3')
     warn_transport(cfg)
     known = {}
     primary = primary_id()

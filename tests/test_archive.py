@@ -97,6 +97,7 @@ class ArchiveTests(unittest.TestCase):
             page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
             page.route("**/*", route)
             page.goto("http://test.invalid/ingress/")
+            page.locator(".calendar summary").tap()
             page.locator("#period").select_option("7")
             page.wait_for_function("count===7", timeout=5000)
             self.assertEqual(page.locator("time").all_text_contents(), ["15-01-2026"]*2)

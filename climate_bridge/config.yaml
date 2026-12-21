@@ -1,5 +1,5 @@
 name: Climate Bridge
-version: "0.3.2"
+version: "0.3.3"
 slug: climate_bridge
 url: https://github.com/rtvisser88/hw_humtemp
 description: "Onafhankelijke koppeling voor temperatuur en luchtvochtigheid via HomeWizard Energy Web."

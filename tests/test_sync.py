@@ -146,6 +146,10 @@ class Synchronization(unittest.TestCase):
             self.assertEqual(ident.inner_text(),"ID abcdef")
             self.assertEqual(ident.evaluate("e=>getComputedStyle(e).fontSize"),"12px")
             self.assertIn("abcdef",page.locator(".expanded").get_attribute("aria-label"))
+            self.assertNotIn("Veeg over de grafiek",page.locator("body").inner_text())
+            self.assertTrue(page.locator("#until").is_hidden())
+            self.assertLess(page.locator("canvas").first.bounding_box()["y"],480)
+            page.locator(".calendar summary").tap()
             for width in [320,375,390,402,430,768]:
                 page.set_viewport_size({"width":width,"height":844})
                 title=name.bounding_box()
@@ -153,7 +157,7 @@ class Synchronization(unittest.TestCase):
                 self.assertGreaterEqual(tag["y"],title["y"]+title["height"]-0.1)
                 self.assertEqual(title["x"],tag["x"])
                 links=page.locator(".downloads").bounding_box()
-                self.assertTrue(links["x"]>=title["x"]+title["width"] or links["y"]>=tag["y"]+tag["height"]-0.1)
+                self.assertGreater(links["y"],page.locator("canvas").last.bounding_box()["y"])
                 a=page.locator("#until").bounding_box()
                 d=page.locator("#period").bounding_box()
                 self.assertEqual((a["height"],d["height"]),(44,44))
@@ -162,6 +166,7 @@ class Synchronization(unittest.TestCase):
                 self.assertEqual(a["y"],d["y"])
                 self.assertTrue(page.evaluate("document.body.scrollWidth <= innerWidth"))
             page.set_viewport_size({"width":320,"height":700})
+            page.locator(".calendar summary").tap()
             reset=page.get_by_label("Hele dag",exact=True)
             for label in ["12 u","6 u","3 u","1u30","1 u"]:
                 page.get_by_label("Inzoomen",exact=True).tap()

@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.2
+# Climate Bridge 0.3.3
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Met MQTT krijgt elke meter naast temperatuur, vochtigheid en daghistorie ook berekende waarden en meetstatus.
 
@@ -91,6 +91,8 @@ Open **Logboek** en wacht de eerste ronde af. Die kan enkele minuten duren. Cont
 Open **Info → Webinterface openen**. Hier vind je na een geslaagde scan de interactieve grafieken van vandaag en gisteren en een dashboardvoorbeeld. De uitlezing zelf vereist geen MQTT. Ga verder voor de drie entiteiten in Home Assistant.
 
 ### Grafieken bedienen
+
+Tik op de datumregel onder de zoomknoppen om einddatum en periode te kiezen. Bij meerdere dagen zie je daggemiddelden. De CSV-links staan onder de grafieken van elke meter.
 
 Kies **Vandaag** of **Gisteren**. Veeg horizontaal of sleep de aanwijzer. Beide grafieken tonen hetzelfde tijdstip in de ingestelde tijdzone. Gebruik de pijltjestoetsen voor stappen van vijf minuten. Zoom met twee vingers of met **+** en **−**. Tik op **24 u** voor de hele dag en de laatste meting.
 
