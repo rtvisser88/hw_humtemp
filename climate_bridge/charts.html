@@ -63,11 +63,11 @@ header{gap:10px}
   #refresh[aria-busy=true] svg{animation:spin 1.3s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
 }
-#settings{color:inherit;background:#101e29;border:1px solid #334455;border-radius:20px;width:min(460px,94vw);max-height:85vh;max-height:85dvh;padding:0;overscroll-behavior:contain}
-#settings::backdrop{background:rgb(2 9 15 / .7)}
-#settings .row{position:sticky;top:0;background:#101e29;padding:12px 16px;border-bottom:1px solid #293d4d}
-#settings h2{font-size:19px}
-#settings p{line-height:1.55}
+dialog{color:inherit;background:#101e29;border:1px solid #334455;border-radius:20px;width:min(460px,94vw);max-height:85vh;max-height:85dvh;padding:0;overscroll-behavior:contain}
+dialog::backdrop{background:rgb(2 9 15 / .7)}
+dialog .row{position:sticky;top:0;background:#101e29;padding:12px 16px;border-bottom:1px solid #293d4d}
+dialog h2{font-size:19px}
+dialog p{line-height:1.55}
 .setup{padding:14px 16px 16px}
 .setup section{padding:12px;margin:12px 0 0}
 .setup h3{margin:0;color:#8adfff;font-size:15px;overflow-wrap:anywhere}
@@ -78,14 +78,23 @@ header{gap:10px}
 .stamps span{display:grid}.stamps b{color:#f4f9fc;font-size:13px;font-weight:550}
 @media(max-width:365px){.identity{flex-basis:86px}.stamps{gap:8px}.stamps b{font-size:12px}.meter-head{gap:6px}}
 @media(max-width:350px){.period input,.period select{padding-inline:3px}}
+#open-sync{margin-left:auto;display:flex;align-items:center;gap:7px;padding:0 12px;height:44px;color:#8adfff}
+#open-sync::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#open-sync[data-tone=ok]{color:#57e7bb}
+#open-sync[data-tone=warn],body:has(#network:not(:empty)) #open-sync{color:#ffce85}
+#sync-details .stamps{justify-content:space-between;text-align:left;margin:10px 0}
+#sync-details progress{width:100%;height:8px;accent-color:#79dafa;display:block;margin:6px 0 10px}
+#sync-details .coverage{color:#e2eff7;margin-top:12px}
+#sync-details p{overflow-wrap:anywhere}
+#sync-details progress[hidden]{display:none}
 </style>
 <header>
 <img alt="Climate Bridge" src="data:image/png;base64,@@LOGO@@">
-<p id="progress" role="status"></p>
+<button id="open-sync" type="button" aria-haspopup="dialog" aria-controls="sync-dialog">Sync</button>
 <button id="refresh" class="icon" type="button" aria-label="Ophalen" title="Ophalen"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8.2 8.2 0 1 0-1.8 6.3"/></svg></button>
 <button id="open-settings" class="icon" type="button" aria-label="Instellingen" title="Instellingen" aria-haspopup="dialog" aria-controls="settings"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4l.6 2.6 1.9 1.1 2.6-.8 2 3.5-2 1.9v3.4l2 1.9-2 3.5-2.6-.8-1.9 1.1L14 22h-4l-.6-2.6-1.9-1.1-2.6.8-2-3.5 2-1.9v-3.4l-2-1.9 2-3.5 2.6.8 1.9-1.1Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
 </header>
-<p id="network" role="status"></p>
+
 <p id="status" role="status"></p>
 <div class="tabs" role="group" aria-label="Grafieken">
 <button aria-pressed="true">Overzicht</button><button>Klimaat</button><button>Trends</button><button hidden>Ruimte</button>
@@ -99,17 +108,27 @@ header{gap:10px}
 <div class="period"><label>Einddatum<input type="date" id="until" min="1970-01-01"></label><label>Periode<select id="period"><option value="1">1 dag</option><option value="7">7 dagen</option><option value="30">30 dagen</option><option value="365">365 dagen</option></select></label></div>
 </details>
 <main>@@PANELS@@</main>
+<dialog id="sync-dialog" aria-labelledby="sync-heading">
+<div class="row"><h2 id="sync-heading">Synchronisatie</h2>
+<button class="icon" id="close-sync" type="button" autofocus aria-label="Sluiten"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="setup"><p id="progress" role="status"></p><p id="network" role="status"></p>
+<div id="sync-details"></div>
+<footer>Een dag telt mee zodra er temperatuur en luchtvochtigheid zijn opgeslagen. Een dag kan nog onvolledig zijn.</footer></div>
+</dialog>
 <dialog id="settings" aria-labelledby="settings-heading">
 <div class="row"><h2 id="settings-heading">Installatie</h2>
 <button class="icon" id="close-settings" type="button" autofocus aria-label="Sluiten"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div class="setup">
 <p>Open in Home Assistant het tabblad <b>Documentatie</b> van Climate Bridge voor alle stappen en instellingen.</p>
 @@CARDS@@
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.6</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.7</footer>
 </div>
 </dialog>
 <script nonce="@@NONCE@@">
 'use strict';
+const syncDialog=document.querySelector('#sync-dialog'),syncMenu=document.querySelector('#open-sync');
+syncMenu.onclick=()=>syncDialog.showModal();
+document.querySelector('#close-sync').onclick=()=>syncDialog.close();
 const settingsDialog=document.querySelector('#settings');
 document.querySelector('#open-settings').onclick=()=>settingsDialog.showModal();
 document.querySelector('#close-settings').onclick=()=>settingsDialog.close();
@@ -282,10 +301,19 @@ document.querySelectorAll('.plots').forEach(container=>{
   view.stamps.innerHTML='<span>Bijgewerkt<b></b></span><span>Meting<b></b></span>';
   view.warning=document.createElement('p');
   view.warning.className='delayed';
-  article.querySelector('.meter-head').append(view.stamps);
+
   view.history=document.createElement('p');
   view.history.setAttribute('role','status');
-  container.before(view.warning,view.history,view.band);
+  container.before(view.history,view.band);
+  const panel=document.createElement('section'), heading=document.createElement('h3');
+  heading.textContent=data.meters[views.length-1].label;
+  view.coverage=document.createElement('p');view.coverage.className='coverage';
+  view.bar=document.createElement('progress');view.bar.max=30;view.bar.hidden=true;
+  view.bar.setAttribute('aria-label','Dagen met beide metingen');
+  view.scan=document.createElement('p');
+  view.note=document.createElement('p');view.note.className='delayed';
+  panel.append(heading,view.stamps,view.warning,view.coverage,view.bar,view.scan,view.note);
+  document.querySelector('#sync-details').append(panel);
   container.after(downloads);
 });
 const groups=[
@@ -339,17 +367,12 @@ function render(){
   if(!views.length)statusLine.textContent='Wachten op de eerste meter…';
   views.forEach((v,i)=>{
     const meter=data.meters[i];
-    const stamps=v.stamps.querySelectorAll('b');
-    stamps[0].textContent=meter.synced||'—';
-    stamps[1].textContent=meter.last||'—';
-    v.warning.textContent=meter.outcome==='failed' && !busy()?'Ophalen voor deze meter mislukt.':
-      meter.stale?'De laatste meting is verouderd.':meter.outcome==='waiting'?'Wachten op een volledig meetpaar.':'';
-    v.history.textContent=count>1?meter.backfill||'':'';
+    v.history.textContent='';
     const raw=archive?archive[i].rows:data.meters[i].series[day];
     const extra=archive?archive[i].extra:data.meters[i].extra[day];
     if(count===7){
       const available=new Set(raw.map(row=>dayIndex(row[0]))).size;
-      v.history.textContent=[available+' van 7 dagen met metingen',meter.backfill].filter(Boolean).join(' · ');
+      v.history.textContent=available+' van 7 dagen met metingen';
     }
     const lookup=new Map(extra.map(r=>[r[0],r.slice(1)]));
     const rows=raw.map(r=>[...r,...(lookup.get(r[0])||[])]);
@@ -421,6 +444,23 @@ function showSync(){
   const percent=phase==='queued'?0:data.sync.percent;
   const suffix=Number.isInteger(percent) && percent<100?' · '+percent+'%':'';
   progress.textContent=(messages[phase]||'Status onbekend')+suffix;
+  const warn=data.meters.some(m=>m.stale||m.outcome==='failed'||m.note)||(!busy()&&phase!=='ready');
+  syncMenu.dataset.tone=warn?'warn':busy()?'busy':'ok';
+  syncMenu.setAttribute('aria-label',network.textContent||warn?'Synchronisatie, aandacht nodig':busy()?'Synchronisatie bezig':'Synchronisatie');
+  views.forEach((v,i)=>{
+    const meter=data.meters[i];
+    if(!meter)return;
+    const stamps=v.stamps.querySelectorAll('b');
+    stamps[0].textContent=meter.synced||'—';
+    stamps[1].textContent=meter.last||'—';
+    v.warning.textContent=meter.outcome==='failed' && !busy()?'Ophalen voor deze meter mislukt.':
+      meter.stale?'De laatste meting is verouderd.':meter.outcome==='waiting'?'Wachten op een volledig meetpaar.':'';
+    const c=meter.coverage;
+    v.coverage.textContent=c?'Laatste week · '+c[0]+'/7 dagen · Laatste 30 dagen · '+c[1]+'/30'+(c[1]<30?' ('+Math.floor(c[1]*100/30)+'%)':''):'';
+    v.bar.hidden=!c;v.bar.value=c?c[1]:0;
+    v.scan.textContent=meter.backfill||'';
+    v.note.textContent=meter.note||'';
+  });
   syncButton.disabled=posting||busy()||cooldown>0||phase==='retry'||phase==='login_error';
   syncButton.setAttribute('aria-busy',String(posting||busy()));
   syncButton.title=posting||busy()?'Bezig met ophalen':cooldown>0?'Even wachten voor opnieuw ophalen':'Ophalen';
@@ -460,7 +500,7 @@ async function refresh(){
     }catch(error){data=before;showSync();render();throw error}
     network.textContent='';attempt=0;
     delay=busy()?5000:data.sync.cooldown?5000:data.sync.phase==='retry'?10000:60000;
-    if(archive && !busy() && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')))delay=15000;
+    if(!busy() && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')))delay=15000;
     if(archive && !busy() && (delay===15000 || !data.sync.cooldown || before.sync.phase!==next.sync.phase))
       await choose(last,count,true);
   }catch{
