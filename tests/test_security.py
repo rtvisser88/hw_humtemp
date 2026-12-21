@@ -378,6 +378,9 @@ class Startup(unittest.TestCase):
 
     def test_wait_for_pair(self):
         self.login.side_effect=[b.WaitForPair(),b.LoginError()]
+        self.enterContext(patch.object(b,"sync",b.SyncState()))
+        wait = self.enterContext(patch.object(b.sync.wake,"wait"))
         with self.assertRaises(SystemExit):
             b.main()
-        self.assertEqual(self.sleep.call_count,2)
+        wait.assert_called_once_with(30)
+        self.sleep.assert_called_once_with(300)

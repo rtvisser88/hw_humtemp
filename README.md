@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.0
+# Climate Bridge 0.3.1
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,13 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.1
+
+- De einddatum en periode staan op gelijke hoogte. De middelste zoomknop toont de zichtbare duur, ook bij zoomen met twee vingers. Tik erop om de hele dag te zien.
+- De tijdlijn volgt de nieuwste meting tot je zelf een tijdstip kiest. De cursor stopt bij de laatste beschikbare meting van de dag.
+- Met **Ophalen** vraag je een nieuwe uitlezing aan. De app toont de voortgang, de laatste synchronisatie en de meettijd apart. Bij verbindingsverlies blijven de gegevens zichtbaar.
+- Geen configuratiewijzigingen nodig.
 
 ## Nieuw in 0.3.0
 

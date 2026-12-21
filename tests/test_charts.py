@@ -68,7 +68,7 @@ class Charts(unittest.TestCase):
             page.on("pageerror", lambda e: errors.append(str(e)))
             html = b.chart_page([self.m], data)
             def route(r):
-                if r.request.url.endswith("?data"):
+                if r.request.url.endswith("?data=live"):
                     r.fulfill(json=data)
                 else:
                     r.fulfill(content_type="text/html; charset=utf-8", body=html)

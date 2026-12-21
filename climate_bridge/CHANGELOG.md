@@ -1,3 +1,10 @@
+# 0.3.1
+
+- De einddatum en periode staan op gelijke hoogte. De middelste zoomknop toont de zichtbare duur, ook bij zoomen met twee vingers. Tik erop om de hele dag te zien.
+- De tijdlijn volgt de nieuwste meting tot je zelf een tijdstip kiest. De cursor stopt bij de laatste beschikbare meting van de dag.
+- Met **Ophalen** vraag je een nieuwe uitlezing aan. De app toont de voortgang, de laatste synchronisatie en de meettijd apart. Bij verbindingsverlies blijven de gegevens zichtbaar.
+- Geen configuratiewijzigingen nodig.
+
 # 0.3.0
 
 - Overzicht, Klimaat en Trends met vochtcomfort, absolute luchtvochtigheid, dauwpunt en drie trends. De optionele weergave Ruimte gebruikt volume en/of doelvochtigheid per meter.
