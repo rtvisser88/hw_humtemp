@@ -1,2 +1,2 @@
-playwright==1.55.0
+playwright==1.66.1
 paho-mqtt==2.1.0
