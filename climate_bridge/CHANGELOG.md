@@ -1,3 +1,8 @@
+# 0.3.8
+
+- Een onderbroken archiefscan kan opnieuw starten tussen twee reguliere uitlezingen. Handmatig verversen houdt voorrang.
+- Sync toont de mislukte stap, de vroegste nieuwe poging en een waarschuwing bij een meting van minstens een uur oud.
+
 # 0.3.7
 
 - Open **Sync** naast de verversknop voor de status per meter, de laatste meting en de dekking over 7 en 30 dagen.

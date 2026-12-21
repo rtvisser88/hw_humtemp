@@ -121,13 +121,13 @@ dialog p{line-height:1.55}
 <div class="setup">
 <p>Open in Home Assistant het tabblad <b>Documentatie</b> van Climate Bridge voor alle stappen en instellingen.</p>
 @@CARDS@@
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.7</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.8</footer>
 </div>
 </dialog>
 <script nonce="@@NONCE@@">
 'use strict';
 const syncDialog=document.querySelector('#sync-dialog'),syncMenu=document.querySelector('#open-sync');
-syncMenu.onclick=()=>syncDialog.showModal();
+syncMenu.onclick=()=>{syncDialog.showModal();schedule(1000)};
 document.querySelector('#close-sync').onclick=()=>syncDialog.close();
 const settingsDialog=document.querySelector('#settings');
 document.querySelector('#open-settings').onclick=()=>settingsDialog.showModal();
@@ -298,7 +298,7 @@ document.querySelectorAll('.plots').forEach(container=>{
   view.band.className='band';
   view.stamps=document.createElement('div');
   view.stamps.className='stamps';
-  view.stamps.innerHTML='<span>Bijgewerkt<b></b></span><span>Meting<b></b></span>';
+  view.stamps.innerHTML='<span>Gecontroleerd<b></b></span><span>Meting<b></b></span>';
   view.warning=document.createElement('p');
   view.warning.className='delayed';
 
@@ -428,7 +428,7 @@ until.onchange=period.onchange=change;
 const messages={
   starting:'Climate Bridge start…',connecting:'Verbinden met HomeWizard…',
   queued:'Ophalen aangevraagd…',reading:'Meetgegevens ophalen…',history:'Historie synchroniseren…',
-  saving:'Meetgegevens verwerken…',ready:'Synchronisatie voltooid',
+  saving:'Meetgegevens verwerken…',ready:'Actuele metingen gecontroleerd',
   partial:'Niet alle meters bijgewerkt',waiting:'Wachten op nieuwe meetgegevens',
   retry:'Ophalen onderbroken. Nieuwe poging na 30 seconden.',
   failed:'Ophalen bij HomeWizard mislukt. Controleer het logboek.',
@@ -444,7 +444,7 @@ function showSync(){
   const percent=phase==='queued'?0:data.sync.percent;
   const suffix=Number.isInteger(percent) && percent<100?' · '+percent+'%':'';
   progress.textContent=(messages[phase]||'Status onbekend')+suffix;
-  const warn=data.meters.some(m=>m.stale||m.outcome==='failed'||m.note)||(!busy()&&phase!=='ready');
+  const warn=data.meters.some(m=>m.stale||m.outcome==='failed'||m.note||m.backfill?.includes('mislukt')||m.age_minutes>=60)||(!busy()&&phase!=='ready');
   syncMenu.dataset.tone=warn?'warn':busy()?'busy':'ok';
   syncMenu.setAttribute('aria-label',network.textContent||warn?'Synchronisatie, aandacht nodig':busy()?'Synchronisatie bezig':'Synchronisatie');
   views.forEach((v,i)=>{
@@ -454,7 +454,7 @@ function showSync(){
     stamps[0].textContent=meter.synced||'—';
     stamps[1].textContent=meter.last||'—';
     v.warning.textContent=meter.outcome==='failed' && !busy()?'Ophalen voor deze meter mislukt.':
-      meter.stale?'De laatste meting is verouderd.':meter.outcome==='waiting'?'Wachten op een volledig meetpaar.':'';
+      meter.age_minutes>=60?'Laatste meting '+meter.age_minutes+' minuten oud.':meter.stale?'De laatste meting is verouderd.':meter.outcome==='waiting'?'Wachten op een volledig meetpaar.':'';
     const c=meter.coverage;
     v.coverage.textContent=c?'Laatste week · '+c[0]+'/7 dagen · Laatste 30 dagen · '+c[1]+'/30'+(c[1]<30?' ('+Math.floor(c[1]*100/30)+'%)':''):'';
     v.bar.hidden=!c;v.bar.value=c?c[1]:0;
@@ -500,7 +500,7 @@ async function refresh(){
     }catch(error){data=before;showSync();render();throw error}
     network.textContent='';attempt=0;
     delay=busy()?5000:data.sync.cooldown?5000:data.sync.phase==='retry'?10000:60000;
-    if(!busy() && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')))delay=15000;
+    if(!busy() && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')||m.backfill?.includes('nieuwe poging')))delay=15000;
     if(archive && !busy() && (delay===15000 || !data.sync.cooldown || before.sync.phase!==next.sync.phase))
       await choose(last,count,true);
   }catch{

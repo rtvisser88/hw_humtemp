@@ -95,7 +95,7 @@ class BackfillTests(unittest.TestCase):
             self.assertEqual(seen[::2],[self.today-timedelta(days=n) for n in range(2,8)])
             self.assertEqual(len(self.db.series(self.today,7)),5)
             self.assertEqual(len(self.db.series(self.today,30)),6)
-            self.assertIn("wacht",self.m.backfill)
+            self.assertIn("onderbroken",self.m.backfill)
             self.assertEqual(self.m.coverage,[5,5])
             self.assertTrue(login.call_args.kwargs["existing_only"])
             send.assert_not_called()
@@ -110,13 +110,37 @@ class BackfillTests(unittest.TestCase):
             self.assertEqual(read.call_count,1)
             self.assertEqual(read.call_args.args[1],"humidity")
 
-    def test_closed_on_failure(self):
-        with patch.object(b,"login"),patch.object(b,"navigate",return_value=False):
-            for _ in range(4):
-                self.job.run(self.main,(self.m,),300)
-        self.assertEqual(self.main.context.new_page.call_count,3)
-        self.assertIn("morgen",self.m.backfill)
+    def test_retry_before_live_sync(self):
+        clock=[100.]
+        delays=[]
+        def wait(seconds):
+            delays.append(seconds)
+            clock[0]+=seconds
+            return False
+        with patch.object(b.time,"monotonic",side_effect=lambda:clock[0]),patch.object(
+                b.sync.wake,"wait",side_effect=wait),patch.object(b,"login"),patch.object(
+                b,"navigate",return_value=False):
+            self.job.idle(self.main,(self.m,),300)
+            self.assertEqual(delays,[15,45])
+            self.assertEqual(self.main.context.new_page.call_count,3)
+            self.assertIn("Vorige dag openen mislukt",self.m.backfill)
+            clock[0]+=301
+            self.job.run(self.main,(self.m,),300)
+            self.assertEqual(self.main.context.new_page.call_count,4)
         self.assertEqual(self.db.series(self.today,7),[])
+
+    def test_manual_wakes_retry(self):
+        with patch.object(b.sync.wake,"wait",return_value=True) as wait,patch.object(
+                b,"login"),patch.object(b,"navigate",return_value=False):
+            self.job.idle(self.main,(self.m,),300)
+            wait.assert_called_once()
+            self.assertEqual(self.main.context.new_page.call_count,1)
+
+    def test_archive_login_cooldown(self):
+        with patch.object(b,"login",side_effect=b.LoginError),patch.object(b.sync.wake,"wait") as wait:
+            self.job.idle(self.main,(self.m,),300)
+            wait.assert_not_called()
+            self.assertIn("Archiefsessie",self.m.backfill)
 
     def test_stop_after_thirty_days(self):
         with patch.object(self.db,"missing",return_value=[]) as missing:

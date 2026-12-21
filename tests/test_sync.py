@@ -209,7 +209,7 @@ class Synchronization(unittest.TestCase):
             page.evaluate("refresh()")
             self.assertEqual(page.locator("#network").inner_text(),"")
             self.assertEqual(page.locator("time").first.inner_text(),"00:05")
-            self.assertEqual(page.locator("#progress").inner_text(),"Synchronisatie voltooid")
+            self.assertEqual(page.locator("#progress").inner_text(),"Actuele metingen gecontroleerd")
             self.assertTrue(page.locator("#sync-dialog").is_hidden())
             self.m.coverage=[2,2]
             page.evaluate("refresh()")
