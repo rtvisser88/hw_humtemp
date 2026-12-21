@@ -22,9 +22,9 @@ canvas{display:block;width:100%;height:182px;touch-action:pan-y;cursor:crosshair
 summary{cursor:pointer;padding-top:10px}textarea{width:100%;background:#101820;padding:8px}
 #status{color:#ffce85}footer{margin-top:20px}
 @media(max-width:365px){body{padding:10px}section{padding:10px}.stats{font-size:11px}button{min-width:37px}}
-.period{display:grid;grid-template-columns:1.2fr 1fr;gap:12px;margin:12px 0}
+.period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 label{color:#abc0d0;font-size:13px;min-width:0}
-input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;border:1px solid #405669;border-radius:10px;height:42px;padding:5px;font:15px system-ui;margin-top:4px}
+input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;border:1px solid #405669;border-radius:10px;height:44px;min-height:44px;max-height:44px;max-width:100%;margin:4px 0 0;padding:0 8px;font:16px system-ui;box-sizing:border-box}
 .export,.expanded{float:right;color:#8adfff;font-size:14px;padding:3px 0 8px}
 .tabs{display:flex;gap:4px;padding:4px;background:#152432;border-radius:14px;margin:12px 0}
 .tabs button{flex:1;background:transparent;font-size:13px;padding:2px;min-width:0}
@@ -37,6 +37,17 @@ input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;
 article>small{overflow-wrap:anywhere;display:block}
 .export,.expanded{margin-left:10px;font-size:13px}
 @media(max-width:390px){.tabs button{font-size:12px}.row h2{font-size:14px}.stats{font-size:11px}}
+#until{-webkit-appearance:none;appearance:none;line-height:42px;text-align:left}
+#until::-webkit-date-and-time-value{text-align:left;line-height:42px;margin:0}
+#until::-webkit-datetime-edit{padding:0}
+.syncrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 4px}
+#progress{color:#8adfff;font-size:14px}
+#progress[data-state=ready]{color:#57e7bb}
+#progress[data-state=failed],#progress[data-state=login_error],#progress[data-state=retry],#progress[data-state=partial],#progress[data-state=waiting],#network,.delayed{color:#ffce85}
+#refresh{padding:0 12px;flex-shrink:0;min-height:44px}
+.stamps{clear:both;display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 12px;padding-top:6px;color:#bbceda;font-size:13px}
+.stamps span{display:grid}.stamps b{color:#f4f9fc;font-size:15px;font-weight:550}
+@media(max-width:350px){.period input,.period select{padding-inline:3px}}
 </style>
 <header><div><h1>Climate Bridge</h1><p id="date"></p></div><img alt="" src="data:image/png;base64,@@LOGO@@"></header>
 <nav aria-label="Dag en vergroting">
@@ -48,9 +59,11 @@ article>small{overflow-wrap:anywhere;display:block}
 <button aria-pressed="true">Overzicht</button><button>Klimaat</button><button>Trends</button><button hidden>Ruimte</button>
 </div>
 <p id="hint">Veeg over de grafiek voor de meetwaarden. Zoom met twee vingers of met + en −.</p>
+<div class="syncrow"><p id="progress" role="status"></p><button id="refresh" type="button">↻ Ophalen</button></div>
+<p id="network" role="status"></p>
 <p id="status" role="status"></p>
 <main>@@PANELS@@</main>
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.0</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.1</footer>
 <script nonce="@@NONCE@@">
 'use strict';
 document.querySelectorAll('textarea[readonly]').forEach(t=>t.addEventListener('click',()=>t.select()));
@@ -90,8 +103,9 @@ function zoom(width,anchor,ratio){
   render();
 }
 function select(view,minute){
+  if(count===1 && view.latest==null)return;
   focusView=view;
-  view.minute=count>1?clamp(Math.round(minute),0,count-1):clamp(5*Math.round(minute/5),0,1435);
+  view.minute=count>1?clamp(Math.round(minute),0,count-1):clamp(5*Math.round(minute/5),0,view.latest??1435);
   if(view.minute<start || view.minute>start+span)
     start=clamp(Math.round((view.minute-span/2)/5)*5,0,1440-span);
   render();
@@ -137,7 +151,7 @@ function draw(plot,rows,minute){
   const value=rows.find(r=>r[0]===minute)?.[index];
   box.querySelector('strong').textContent=fmt(value);
   box.querySelector('time').textContent=minute==null?'':cursor(minute);
-  canvas.setAttribute('aria-valuemax',count===1?1435:count-1);
+  canvas.setAttribute('aria-valuemax',count===1?(rows.at(-1)?.[0]??0):count-1);
   canvas.setAttribute('aria-valuenow',minute??0);
   canvas.setAttribute('aria-valuetext',minute==null?'Geen metingen':cursor(minute)+' '+fmt(value));
   const w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio||1;
@@ -209,7 +223,12 @@ document.querySelectorAll('.plots').forEach(container=>{
   view.enabled=data.meters[views.length-1].enabled;
   view.band=document.createElement('div');
   view.band.className='band';
-  container.before(view.band);
+  view.stamps=document.createElement('div');
+  view.stamps.className='stamps';
+  view.stamps.innerHTML='<span>Laatste synchronisatie<b></b></span><span>Laatste meting<b></b></span>';
+  view.warning=document.createElement('p');
+  view.warning.className='delayed';
+  container.before(view.stamps,view.warning,view.band);
 });
 const groups=[
   [[1,'Temperatuur','hot',' °C'],[2,'Luchtvochtigheid','blue','%']],
@@ -259,10 +278,17 @@ function render(){
   hint.textContent=count===1?dayHint:'Elke stip is een daggemiddelde. Veeg naar een datum en tik op 24 u om die dag te openen. De statistieken gelden voor de getoonde daggemiddelden.';
   if(!views.length)statusLine.textContent='Wachten op de eerste meter…';
   views.forEach((v,i)=>{
+    const meter=data.meters[i];
+    const stamps=v.stamps.querySelectorAll('b');
+    stamps[0].textContent=meter.synced||'—';
+    stamps[1].textContent=meter.last||'—';
+    v.warning.textContent=meter.outcome==='failed' && !busy()?'Ophalen voor deze meter mislukt.':
+      meter.stale?'De laatste meting is verouderd.':meter.outcome==='waiting'?'Wachten op een volledig meetpaar.':'';
     const raw=archive?archive[i].rows:data.meters[i].series[day];
     const extra=archive?archive[i].extra:data.meters[i].extra[day];
     const lookup=new Map(extra.map(r=>[r[0],r.slice(1)]));
     const rows=raw.map(r=>[...r,...(lookup.get(r[0])||[])]);
+    if(count===1 && v.minute!=null && (!rows.length || v.minute>rows.at(-1)[0]))v.minute=null;
     const level=lookup.get(v.minute??raw.at(-1)?.[0])?.[8];
     v.band.dataset.level=String(level);
     v.band.textContent=(count===1?'Vochtcomfort':'Vochtcomfort bij daggemiddelde')+' · '+(levels[level]??'Geen meting');
@@ -273,6 +299,7 @@ function render(){
   });
 }
 function live(i){
+  loading=false;
   ++request;
   day=i;last=data.days[i];count=1;archive=null;
   statusLine.textContent='';reset();render();
@@ -290,6 +317,7 @@ async function choose(end,n,background=false){
   if(!end || end>until.max || end<until.min){until.value=last;return}
   if(n===1 && data.days.includes(end) && !background)return live(data.days.indexOf(end));
   const seq=++request;
+  loading=true;
   if(!background)statusLine.textContent='Archief laden…';
   try{
     const response=await fetch('?end='+end+'&period='+n,{cache:'no-store'});
@@ -305,27 +333,93 @@ async function choose(end,n,background=false){
   }catch{
     if(seq!==request)return;
     render();statusLine.textContent='Archief niet bereikbaar. Controleer het logboek.';
-  }
+  }finally{if(seq===request)loading=false}
 }
 function change(){choose(until.value,Number(period.value))}
 until.onchange=period.onchange=change;
+const messages={
+  starting:'Climate Bridge start…',connecting:'Verbinden met HomeWizard…',
+  queued:'Ophalen aangevraagd…',reading:'Meetgegevens ophalen…',history:'Historie synchroniseren…',
+  saving:'Meetgegevens verwerken…',ready:'Synchronisatie voltooid',
+  partial:'Niet alle meters bijgewerkt',waiting:'Wachten op nieuwe meetgegevens',
+  retry:'Ophalen onderbroken. Nieuwe poging na 30 seconden.',
+  failed:'Ophalen bij HomeWizard mislukt. Controleer het logboek.',
+  login_error:'Aanmelding mislukt. Controleer je account.'
+};
+const syncButton=document.querySelector('#refresh'), progress=document.querySelector('#progress');
+const network=document.querySelector('#network');
+let loading=false, posting=false, attempt=0, timer, controller;
+const busy=()=>['starting','connecting','queued','reading','history','saving'].includes(data.sync.phase);
+function showSync(){
+  const {phase,cooldown}=data.sync;
+  progress.dataset.state=phase;
+  progress.textContent=messages[phase]||'Status onbekend';
+  syncButton.disabled=posting||busy()||cooldown>0||phase==='retry'||phase==='login_error';
+  syncButton.textContent=posting?'Aanvragen…':!busy() && cooldown>0?'Even wachten':'↻ Ophalen';
+}
+function schedule(delay){
+  clearTimeout(timer);
+  if(!document.hidden)timer=setTimeout(refresh,delay);
+}
 async function refresh(){
   if(document.hidden)return;
+  if(loading||posting){schedule(2000);return}
+  clearTimeout(timer);
+  if(controller)controller.abort();
+  const current=new AbortController();
+  controller=current;
+  const timeout=setTimeout(()=>current.abort(),15000);
   const seq=request;
+  let delay=60000;
   try{
-    const response=await fetch('?data',{cache:'no-store'});
+    const response=await fetch('?data=live',{cache:'no-store',signal:current.signal});
     if(!response.ok)throw Error();
     const next=await response.json();
-    if(seq!==request)return;
+    if(controller!==current||seq!==request)return;
+    if(!next.sync||!Array.isArray(next.meters)||!Array.isArray(next.days))throw Error();
     if(next.days[1]!==data.days[1] || JSON.stringify(next.meters.map(m=>m.label))!==JSON.stringify(data.meters.map(m=>m.label))){
+      if(!next.meters.length && views.length){
+        data.sync=next.sync;showSync();network.textContent='Geen meter gevonden. Laatste gegevens blijven zichtbaar.';
+        delay=30000;return;
+      }
       location.reload();return;
     }
+    const before=data;
     data=next;
-    if(archive)return choose(last,count,true);
-    statusLine.textContent='';render();
-  }catch{statusLine.textContent='Verversen mislukt. De laatste gegevens blijven zichtbaar.'}
+    try{
+      showSync();
+      if(!archive)render();
+    }catch(error){data=before;showSync();render();throw error}
+    network.textContent='';attempt=0;
+    delay=busy()?5000:data.sync.cooldown?5000:data.sync.phase==='retry'?10000:60000;
+    if(archive && !busy() && (!data.sync.cooldown || before.sync.phase!==next.sync.phase))
+      await choose(last,count,true);
+  }catch{
+    if(current!==controller || seq!==request)return;
+    delay=30000;
+    network.textContent=++attempt<3?'Verbinding met de app onderbroken. Nieuwe poging over 30 seconden.':
+      'Webinterface herhaaldelijk niet bereikbaar. Laatste gegevens blijven zichtbaar. Nieuwe poging over 30 seconden.';
+  }finally{
+    clearTimeout(timeout);
+    if(current===controller){controller=null;schedule(delay)}
+  }
 }
-switchGroup(0);window.addEventListener('resize',render);
-document.addEventListener('visibilitychange',refresh);setInterval(refresh,60000);
+syncButton.onclick=async()=>{
+  if(syncButton.disabled)return;
+  posting=true;showSync();clearTimeout(timer);
+  if(controller){controller.abort();controller=null}
+  const signal=new AbortController();
+  const timeout=setTimeout(()=>signal.abort(),15000);
+  let delay=1000;
+  try{
+    const response=await fetch('?action=refresh',{method:'POST',headers:{'X-Climate-Refresh':'@@SYNC@@'},signal:signal.signal});
+    if(response.status===202){data.sync.phase='queued';network.textContent=''}
+    else if(response.status===403){network.textContent='Sessie verlopen. Open de webinterface opnieuw.';delay=30000}
+    else if(![409,429].includes(response.status))throw Error();
+  }catch{network.textContent='Aanvraag niet bevestigd. Status wordt opnieuw opgehaald.';delay=5000}
+  finally{clearTimeout(timeout);posting=false;showSync();schedule(delay)}
+};
+showSync();switchGroup(0);window.addEventListener('resize',render);
+document.addEventListener('visibilitychange',refresh);schedule(busy()?5000:60000);
 </script>
 </html>

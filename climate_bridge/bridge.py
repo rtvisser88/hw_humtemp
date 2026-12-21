@@ -103,7 +103,7 @@ def discover(page):
 
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Thread, Event, Lock
 from pathlib import Path
 import base64
 
@@ -205,6 +205,54 @@ def parse_points(teksten,soort,dag,gisteren,nu):
     return punten
 
 
+class SyncState:
+    """One reader. Ingress can only wake it while idle, never during login cooldown."""
+    def __init__(self):
+        self.lock = Lock()
+        self.wake = Event()
+        self.phase = "starting"
+        self.failures = 0
+        self.manual_after = 0
+        self.token = secrets.token_urlsafe(24)
+
+    def request(self):
+        with self.lock:
+            if self.phase not in ("ready", "waiting", "failed", "partial"):
+                return 409
+            now = time.monotonic()
+            if now < self.manual_after:
+                return 429
+            self.manual_after = now + 60
+            self.phase = "queued"
+            self.wake.set()
+            return 202
+
+    def begin(self):
+        with self.lock:
+            manual = self.wake.is_set()
+            self.wake.clear()
+            self.phase = "connecting"
+            return manual
+
+    def finish(self, meters):
+        with self.lock:
+            success = [m for m in meters if m.outcome == "ok"]
+            if not meters or all(m.outcome == "failed" for m in meters):
+                self.failures += 1
+                self.phase = "retry" if self.failures == 1 else "failed"
+            else:
+                self.failures = 0
+                self.phase = ("ready" if len(success) == len(meters) else
+                              "partial" if success or any(m.outcome == "failed" for m in meters)
+                              else "waiting")
+            return 30 if self.phase == "retry" else INTERVAL
+
+    def snapshot(self):
+        with self.lock:
+            return dict(phase=self.phase, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
+
+
+sync = SyncState()
 active = ()
 meter_numbers = itertools.count(1)
 
@@ -214,6 +262,8 @@ class Meter:
         if not re.fullmatch("[0-9a-f]{12}", key):
             raise ValueError("Ongeldige meter-ID")
         self.number = next(meter_numbers)
+        self.synced_at = None
+        self.outcome = "pending"
         self.key = key
         self.room = climate.rooms(cfg.get("rooms", [])).get(key, {})
         self.enabled = climate.enabled(self.room)
@@ -406,6 +456,7 @@ class Meter:
                     self.history.setdefault(ds,{}).setdefault(soort,{})[str(int(t.timestamp()*1000))]=v
             series[soort]=sorted([int(t),v] for d in dagen for t,v in self.history.get(d,{}).get(soort,{}).items())
         archived = self.archive_save()
+        self.archive_ok = archived
         payload=json.dumps(series,separators=(",",":"))
         if payload==self.last_sent and not getattr(self, "retry_cache", False):
             return
@@ -492,15 +543,24 @@ class Meter:
         return True
 
     def report(self, points, day):
+        self.outcome = 'failed'
         previous = self.latest_pair or getattr(self, "last_known", None)
         self.last_known = previous
         try:
             t, temp, h = self.finish(*points, day)
+            # A cached pair alone does not confirm a successful web read.
+            if t in points[0] and t in points[1] and self.archive_ok:
+                self.synced_at = datetime.now(TZ)
+                self.outcome = "ok"
+            elif self.archive_ok and any(points):
+                self.outcome = "waiting"
             self.log('Meetpaar ontvangen')
             if cfg['publish']:
                 self.publish(t, temp, h)
                 self.log('MQTT verzonden')
         except WaitForPair:
+            if any(points) and getattr(self, "archive_ok", False):
+                self.outcome = "waiting"
             self.log('Nog geen recent meetpaar.')
             if cfg['publish'] and previous and datetime.now(TZ).timestamp()-previous[0].timestamp() >= MAX_AGE:
                 try:
@@ -536,8 +596,9 @@ def select_meters(frames, primary):
     return sorted(frames, key=lambda k: (k != primary, k))
 
 
-def refresh(page, known, primary):
+def refresh(page, known, primary, manual=False):
     global active
+    sync.phase = "reading"
     frames = discover(page)
     keys = select_meters(frames, primary)
     if not keys:
@@ -571,6 +632,10 @@ def refresh(page, known, primary):
     for m in selected:
         if local_date() != day:
             return primary
+        m.outcome = "failed"
+        if manual:
+            for kind in m.kinds:
+                m.scans.pop((day, False, kind), None)
         m.collect(page, day, False, points[m])
         try:
             if m.needs_history(day):
@@ -578,6 +643,7 @@ def refresh(page, known, primary):
         except OSError as exc:
             m.log('Historie', type(exc).__name__)
     if pending and local_date() == day:
+        sync.phase = "history"
         try:
             if navigate(page):
                 for m in pending:
@@ -594,6 +660,7 @@ def refresh(page, known, primary):
                 navigate(page, True)
             except Exception:
                 print('Terug naar vandaag niet bevestigd')
+    sync.phase = "saving"
     if local_date() == day:
         for m in selected:
             m.report(points[m], day)
@@ -633,9 +700,15 @@ def chart_data(meters):
         for stamp, _, _, values in climate.derive(rows, meter.room):
             t = datetime.fromtimestamp(stamp/1000, TZ)
             extra[int(t.date()==today)].append([t.hour*60+t.minute, *climate.rounded(values)])
-        result.append(dict(label=meter.name+' · '+meter.key[-6:], series=series,
+        stamps = [s for s,p in raw.items() if all(k in p for k in FIELDS)]
+        last = datetime.fromtimestamp(max(stamps)/1000, TZ) if stamps else None
+        age = int(datetime.now(TZ).timestamp()-last.timestamp()) if last else None
+        result.append(dict(last=last.strftime("%d-%m %H:%M") if last else None,
+                           synced=meter.synced_at.strftime("%d-%m %H:%M") if meter.synced_at else None,
+                           outcome=meter.outcome, stale=age is not None and age >= cfg["max_age_minutes"]*60,
+                           label=meter.name+' · '+meter.key[-6:], series=series,
                            extra=extra, enabled=meter.enabled[:8]))
-    return dict(days=days, meters=result)
+    return dict(days=days, meters=result, sync=sync.snapshot())
 
 
 def chart_page(meters, snapshot, nonce=""):
@@ -643,7 +716,7 @@ def chart_page(meters, snapshot, nonce=""):
     panels = ''.join('<article data-key="'+m.export_id+'"><small>'+escape(m.name)+' · '+m.key[-6:]+
                      '</small><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
     template = Path(__file__).with_name('charts.html').read_text()
-    return (template.replace('@@NONCE@@', nonce).replace('@@LOGO@@', logo)
+    return (template.replace('@@SYNC@@', sync.token).replace('@@NONCE@@', nonce).replace('@@LOGO@@', logo)
             .replace('@@DATA@@', json.dumps(snapshot).replace('<', r'\u003c'))
             .replace('@@PANELS@@', panels)).encode()
 
@@ -651,6 +724,19 @@ def chart_page(meters, snapshot, nonce=""):
 class GraphHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+    def do_POST(self):
+        if self.client_address[0] != "172.30.32.2" or not secrets.compare_digest(
+                self.headers.get("X-Climate-Refresh", "").encode(), sync.token.encode()):
+            self.send_error(403)
+            return
+        if self.path != "/?action=refresh":
+            self.send_error(404)
+            return
+        self.send_response(sync.request())
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
 
     def do_GET(self):
         if self.client_address[0] != "172.30.32.2":
@@ -665,7 +751,8 @@ class GraphHandler(BaseHTTPRequestHandler):
                 return
             query = parts.query
             params = parse_qs(query, keep_blank_values=True, max_num_fields=3)
-            if query not in ("", "data") and (
+            live = query in ("data", "data=", "data=live")
+            if query and not live and (
                 set(params) not in ({"end","period"}, {"end","period","csv"})
                 or any(len(v) != 1 for v in params.values())
                 or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", params["end"][0])
@@ -704,7 +791,7 @@ class GraphHandler(BaseHTTPRequestHandler):
             except (sqlite3.Error, OSError):
                 self.send_error(503)
                 return
-        elif query == 'data':
+        elif live:
             snapshot = chart_data(meters)
             data = json.dumps(snapshot).encode()
             mime = 'application/json'
@@ -782,7 +869,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.0')
+    print('Climate Bridge 0.3.1')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
@@ -796,10 +883,14 @@ def main():
         page=browser.new_page(timezone_id=cfg['timezone'],locale='en-GB',viewport={'width':1363,'height':940})
         page.set_default_timeout(20000)
         while True:
+            manual = sync.begin()
+            completed = ()
             try:
                 login(page,cfg)
-                primary = refresh(page, known, primary)
+                primary = refresh(page, known, primary, manual)
+                completed = active
             except LoginError:
+                sync.phase = "login_error"
                 print("Aanmelding niet bevestigd. Controleer het account. Pauze van 5 minuten.")
                 time.sleep(300)
                 raise SystemExit(1) from None
@@ -809,7 +900,7 @@ def main():
                 print('Cyclus mislukt',type(exc).__name__)
                 if not browser.is_connected():
                     raise SystemExit(1)
-            time.sleep(INTERVAL)
+            sync.wake.wait(sync.finish(completed))
 
 if __name__=='__main__':
     try:
