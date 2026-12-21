@@ -206,7 +206,7 @@ class Local(unittest.TestCase):
         self.m.archive.path.unlink()
         past = self.now - timedelta(days=40)
         with closing(sqlite3.connect(self.m.archive.path)) as db, db:
-            db.execute("CREATE TABLE samples(stamp INTEGER PRIMARY METER_ID,temperature REAL,humidity REAL)")
+            db.execute("CREATE TABLE samples(stamp INTEGER PRIMARY KEY,temperature REAL,humidity REAL)")
             db.execute("INSERT INTO samples VALUES(?,?,?)",(int(past.timestamp()*1000),17,62))
         self.m.latest_file.write_text(json.dumps([self.now.isoformat(),21,60]))
         b.legacy = PROFILE
