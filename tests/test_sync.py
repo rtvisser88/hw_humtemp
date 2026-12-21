@@ -109,6 +109,18 @@ class Synchronization(unittest.TestCase):
             self.assertEqual(payload["sync"]["phase"],"ready")
             self.assertNotIn(self.sync.token,str(payload))
 
+    def test_dashboard_cards_grouped_by_meter(self):
+        other=b.Meter("000000123456",False)
+        self.m.name="Berging & tuin @@CARDS@@"
+        meters=[self.m,other]
+        html=b.chart_page(meters,b.chart_data(meters)).decode()
+        self.assertNotIn("Dashboardkaart",html.split("</main>")[0])
+        panel=html.split("<dialog")[1].split("</dialog>")[0]
+        self.assertEqual(panel.count("<summary>Dashboardkaart</summary>"),2)
+        self.assertIn("Berging &amp; tuin @@CARDS@@ · abcdef",panel)
+        self.assertIn("Klimaat · 123456",panel)
+        self.assertIn(other.entity,panel)
+
     def test_browser_recovery_and_layout(self):
         today=b.local_date()
         t=datetime.combine(today,datetime.min.time(),tzinfo=b.TZ)
@@ -152,6 +164,14 @@ class Synchronization(unittest.TestCase):
             page.locator(".calendar summary").tap()
             for width in [320,375,390,402,430,768]:
                 page.set_viewport_size({"width":width,"height":844})
+                refresh=page.get_by_role("button",name="Ophalen",exact=True)
+                gear=page.locator("#open-settings").bounding_box()
+                self.assertEqual(refresh.inner_text(),"")
+                self.assertEqual(refresh.locator("svg").count(),1)
+                button=refresh.bounding_box()
+                self.assertEqual(button["y"],gear["y"])
+                self.assertGreater(gear["x"],button["x"]+button["width"])
+                self.assertEqual((button["width"],gear["width"]),(44,44))
                 title=name.bounding_box()
                 tag=ident.bounding_box()
                 self.assertGreaterEqual(tag["y"],title["y"]+title["height"]-0.1)
@@ -193,6 +213,10 @@ class Synchronization(unittest.TestCase):
             page.get_by_text("Ophalen aangevraagd…",exact=True).wait_for()
             self.assertEqual(requests,["/?action=refresh"])
             self.assertTrue(self.sync.wake.is_set())
+            self.assertEqual(page.locator("#refresh svg").count(),1)
+            page.locator("#open-settings").tap()
+            self.assertTrue(page.locator("#settings").is_visible())
+            self.assertTrue(page.evaluate("settingsDialog.scrollWidth<=settingsDialog.clientWidth"))
             self.assertTrue(page.locator("#refresh").is_disabled())
             self.assertEqual(errors,[])
             browser.close()

@@ -1,3 +1,7 @@
+# 0.3.4
+
+- Tik rechtsboven op de ronde pijl om gegevens op te halen. Het tandwiel ernaast opent de installatie-informatie, dashboardkaarten per meter en de eventuele overstapcode.
+
 # 0.3.3
 
 - Compacte mobiele weergave zonder dubbele titel of losse veeg- en zoomuitleg. Tik op de datumregel voor de kalender en periode. CSV-export staat onder de grafieken.

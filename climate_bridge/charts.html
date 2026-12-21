@@ -57,7 +57,23 @@ header{gap:10px}
 #progress{flex:1;color:#8adfff;font-size:14px}
 #progress[data-state=ready]{color:#57e7bb}
 #progress[data-state=failed],#progress[data-state=login_error],#progress[data-state=retry],#progress[data-state=partial],#progress[data-state=waiting],#network,.delayed{color:#ffce85}
-#refresh{padding:0 12px;flex-shrink:0;min-height:44px}
+.icon{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;color:#d9f5ff}
+.icon:focus-visible{outline:2px solid #8adfff;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+  #refresh[aria-busy=true] svg{animation:spin 1.3s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+}
+#settings{color:inherit;background:#101e29;border:1px solid #334455;border-radius:20px;width:min(460px,94vw);max-height:85vh;max-height:85dvh;padding:0;overscroll-behavior:contain}
+#settings::backdrop{background:rgb(2 9 15 / .7)}
+#settings .row{position:sticky;top:0;background:#101e29;padding:12px 16px;border-bottom:1px solid #293d4d}
+#settings h2{font-size:19px}
+#settings p{line-height:1.55}
+.setup{padding:14px 16px 16px}
+.setup section{padding:12px;margin:12px 0 0}
+.setup h3{margin:0;color:#8adfff;font-size:15px;overflow-wrap:anywhere}
+.setup summary{display:list-item;padding:12px 0;min-height:44px;font-weight:600}
+.setup textarea{margin-top:8px;color:#eef8fc;border:1px solid #405669;border-radius:8px;font-size:16px}
+.setup footer{font-size:12px;margin-top:16px}
 .stamps{display:flex;flex-wrap:wrap;gap:4px 14px;text-align:right;color:#bbceda;font-size:12px}
 .stamps span{display:grid}.stamps b{color:#f4f9fc;font-size:13px;font-weight:550}
 @media(max-width:365px){.identity{flex-basis:86px}.stamps{gap:8px}.stamps b{font-size:12px}.meter-head{gap:6px}}
@@ -65,7 +81,9 @@ header{gap:10px}
 </style>
 <header>
 <img alt="Climate Bridge" src="data:image/png;base64,@@LOGO@@">
-<p id="progress" role="status"></p><button id="refresh" type="button">↻ Ophalen</button>
+<p id="progress" role="status"></p>
+<button id="refresh" class="icon" type="button" aria-label="Ophalen" title="Ophalen"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8.2 8.2 0 1 0-1.8 6.3"/></svg></button>
+<button id="open-settings" class="icon" type="button" aria-label="Instellingen" title="Instellingen" aria-haspopup="dialog" aria-controls="settings"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4l.6 2.6 1.9 1.1 2.6-.8 2 3.5-2 1.9v3.4l2 1.9-2 3.5-2.6-.8-1.9 1.1L14 22h-4l-.6-2.6-1.9-1.1-2.6.8-2-3.5 2-1.9v-3.4l-2-1.9 2-3.5 2.6.8 1.9-1.1Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
 </header>
 <p id="network" role="status"></p>
 <p id="status" role="status"></p>
@@ -81,9 +99,24 @@ header{gap:10px}
 <div class="period"><label>Einddatum<input type="date" id="until" min="1970-01-01"></label><label>Periode<select id="period"><option value="1">1 dag</option><option value="7">7 dagen</option><option value="30">30 dagen</option><option value="365">365 dagen</option></select></label></div>
 </details>
 <main>@@PANELS@@</main>
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.3</footer>
+<dialog id="settings" aria-labelledby="settings-heading">
+<div class="row"><h2 id="settings-heading">Installatie</h2>
+<button class="icon" id="close-settings" type="button" autofocus aria-label="Sluiten"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="setup">
+<p>Open in Home Assistant het tabblad <b>Documentatie</b> van Climate Bridge voor alle stappen en instellingen.</p>
+@@CARDS@@
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.4</footer>
+</div>
+</dialog>
 <script nonce="@@NONCE@@">
 'use strict';
+const settingsDialog=document.querySelector('#settings');
+document.querySelector('#open-settings').onclick=()=>settingsDialog.showModal();
+document.querySelector('#close-settings').onclick=()=>settingsDialog.close();
+settingsDialog.addEventListener('close',()=>{
+  settingsDialog.querySelectorAll('details').forEach(item=>item.open=false);
+  settingsDialog.scrollTop=0;
+});
 document.querySelectorAll('textarea[readonly]').forEach(t=>t.addEventListener('click',()=>t.select()));
 let data=@@DATA@@;
 const buttons=document.querySelectorAll('nav button');
@@ -378,7 +411,8 @@ function showSync(){
   progress.dataset.state=phase;
   progress.textContent=messages[phase]||'Status onbekend';
   syncButton.disabled=posting||busy()||cooldown>0||phase==='retry'||phase==='login_error';
-  syncButton.textContent=posting?'Aanvragen…':!busy() && cooldown>0?'Even wachten':'↻ Ophalen';
+  syncButton.setAttribute('aria-busy',String(posting||busy()));
+  syncButton.title=posting||busy()?'Bezig met ophalen':cooldown>0?'Even wachten voor opnieuw ophalen':'Ophalen';
 }
 function schedule(delay){
   clearTimeout(timer);

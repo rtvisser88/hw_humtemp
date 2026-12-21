@@ -364,7 +364,8 @@ class Meter:
         return Path(__file__).with_name("dashboard.yaml").read_text().replace("sensor.klimaat_daghistorie",self.entity)
 
     def panel(self):
-        out='<section><h2>Installatie</h2><p>Open in Home Assistant het tabblad Documentatie van Climate Bridge voor alle stappen en instellingen.</p>'
+        label = self.name if self.primary else "Klimaat"
+        out='<section><h3>'+escape(label)+' · '+self.key[-6:]+'</h3>'
         out+='<details><summary>Dashboardkaart</summary><p>Kopieer de volledige YAML naar een handmatige kaart. Controleer de geregistreerde sensor-ID.</p><textarea readonly rows="9">'+escape(self.dashboard_text())+'</textarea></details>'
         code=self.transfer_code()
         if code:
@@ -717,11 +718,12 @@ def chart_page(meters, snapshot, nonce=""):
     panels = ''.join('<article data-key="'+m.export_id+'"><div class="meter-head"><div class="identity">'+
                      '<div class="meter-name">'+escape(m.name if m.primary else "Klimaat")+'</div>'+
                      '<small class="meter-id">ID '+m.key[-6:]+'</small></div>'+
-                     '<div class="downloads"></div></div><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
+                     '<div class="downloads"></div></div><div class="plots"></div></article>' for m in meters)
     template = Path(__file__).with_name('charts.html').read_text()
-    return (template.replace('@@SYNC@@', sync.token).replace('@@NONCE@@', nonce).replace('@@LOGO@@', logo)
-            .replace('@@DATA@@', json.dumps(snapshot).replace('<', r'\u003c'))
-            .replace('@@PANELS@@', panels)).encode()
+    blocks = {"PANELS": panels, "CARDS": "".join(m.panel() for m in meters),
+              "DATA": json.dumps(snapshot).replace('<', r'\u003c')}
+    template = template.replace('@@SYNC@@', sync.token).replace('@@NONCE@@', nonce).replace('@@LOGO@@', logo)
+    return re.sub(r'@@(PANELS|CARDS|DATA)@@', lambda m: blocks[m[1]], template).encode()
 
 
 class GraphHandler(BaseHTTPRequestHandler):
@@ -872,7 +874,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.3')
+    print('Climate Bridge 0.3.4')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
