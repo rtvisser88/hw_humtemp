@@ -791,6 +791,8 @@ class Backfill:
         self.scanned = set()
         self.failures = 0
         self.retried = set()
+        self.retry_at = 0
+        self.stage = "Archief"
 
     def close(self):
         page, self.page = self.page, None
@@ -805,15 +807,19 @@ class Backfill:
         day = today - timedelta(days=self.offset)
         work = [(m,k) for m in meters for k in m.archive.missing(day) if (m,k) not in self.scanned]
         if work and self.page is None:
+            self.stage = "Archieftabblad openen"
             self.page = main.context.new_page()
             self.page.set_default_timeout(10000)
+            self.stage = "Archiefsessie openen"
             login(self.page, cfg, existing_only=True)
         if work:
+            self.stage = "Archieftabblad activeren"
             self.page.bring_to_front()
         while work and self.position < self.offset:
             if sync.wake.is_set() or time.monotonic() >= deadline:
                 return
             check_login_origin(self.page)
+            self.stage = "Vorige dag openen"
             if not navigate(self.page, older=self.position>0):
                 raise ValueError("Dagknop niet gevonden")
             self.position += 1
@@ -841,15 +847,22 @@ class Backfill:
                 if points:
                     values = {int(t.timestamp()*1000):v for t,v in points.items() if t.date()==day}
                     meter.archive.write({str(day):{kind:values}},fill_only=True)
+                    if meter.archive_note.startswith(f"{day:%d-%m} · " + ("Temperatuur" if kind=="temperature" else "Luchtvochtigheid")):
+                        meter.archive_note = ""
                 meter.log("Archiefscan",day,kind,len(points))
             except InterruptedError:
                 return
             except Exception as exc:
                 meter.log("Archiefscan",day,kind,type(exc).__name__)
-                meter.archive_note = f"{day:%d-%m} · uitlezen mislukt"
+                channel = "Temperatuur" if kind=="temperature" else "Luchtvochtigheid"
+                cause = "time-out" if type(exc).__name__=="TimeoutError" else "opslagfout" if isinstance(exc,sqlite3.Error) else "uitlezen mislukt"
+                meter.archive_note = f"{day:%d-%m} · {channel} · {cause}"
                 if (meter,kind) not in self.retried:
                     self.retried.add((meter,kind))
-                    self.close()
+                    if type(exc).__name__=="TimeoutError":
+                        self.page.wait_for_timeout(800)
+                    else:
+                        self.close()
                     return
             self.scanned.add((meter,kind))
         self.scanned.clear()
@@ -872,7 +885,7 @@ class Backfill:
             self.close()
             self.signature = signature
             self.offset = 2
-            self.failures = 0
+            self.failures = self.retry_at = 0
             self.gaps.clear()
             self.scanned.clear()
             self.retried.clear()
@@ -880,8 +893,9 @@ class Backfill:
                 m.archive_note = ""
                 m.coverage = None
                 m.backfill = ""
-        if self.offset >= 30 or self.failures >= 3:
+        if self.offset >= 30 or time.monotonic() < self.retry_at:
             return
+        self.retry_at = 0
         deadline = time.monotonic()+seconds
         try:
             while self.offset < 30 and local_date()==today and not sync.wake.is_set() and time.monotonic()+3<deadline:
@@ -889,8 +903,11 @@ class Backfill:
                 for m in meters:
                     m.backfill = f"Historie aanvullen · {day:%d-%m} · dag {self.offset+1} van 30"
                     self.update_coverage(m,today)
+                before = self.offset
+                self.stage = "Archief lezen"
                 self.step(main,meters,today,deadline)
-            self.failures = 0
+                if self.offset > before:
+                    self.failures = 0
             if self.offset >= 30:
                 self.close()
                 for m in meters:
@@ -899,13 +916,28 @@ class Backfill:
             elif self.offset < 30:
                 for m in meters:
                     self.update_coverage(m,today)
-                    m.backfill = "Historie wacht op de volgende synchronisatie"
+                    m.backfill = "Historie tijdelijk onderbroken voor actuele metingen"
         except Exception as exc:
             self.close()
             self.failures += 1
-            print("Archief aanvullen onderbroken",type(exc).__name__)
+            wait = (15,45,300,900)[min(3,self.failures-1)]
+            if isinstance(exc, LoginError):
+                wait = max(300,wait)
+            self.retry_at = time.monotonic()+wait
+            retry = datetime.now(TZ)+timedelta(seconds=wait)
+            print("Archief aanvullen onderbroken",self.stage,type(exc).__name__,"herkansing na",wait,"s")
             for m in meters:
-                m.backfill = "Historie gepauzeerd · nieuwe poging " + ("morgen" if self.failures>=3 else "na synchronisatie")
+                m.backfill = f"{self.stage} mislukt · nieuwe poging vanaf {retry:%H:%M:%S}"
+
+    def idle(self, main, meters, seconds):
+        """Use only the remaining interval. A live refresh always wins."""
+        end = time.monotonic()+seconds
+        while not sync.wake.is_set() and end-time.monotonic()>3:
+            self.run(main,meters,end-time.monotonic())
+            if not self.retry_at or self.retry_at >= end-3:
+                break
+            if sync.wake.wait(max(0,self.retry_at-time.monotonic())):
+                break
 
 
 def chart_data(meters):
@@ -944,7 +976,7 @@ def chart_data(meters):
         stamps = [s for s,p in raw.items() if all(k in p for k in FIELDS)]
         last = datetime.fromtimestamp(max(stamps)/1000, TZ) if stamps else None
         age = int(datetime.now(TZ).timestamp()-last.timestamp()) if last else None
-        result.append(dict(backfill=meter.backfill,coverage=meter.coverage,note=meter.archive_note, last=last.strftime("%d-%m %H:%M") if last else None,
+        result.append(dict(age_minutes=max(0,age//60) if age is not None else None,backfill=meter.backfill,coverage=meter.coverage,note=meter.archive_note, last=last.strftime("%d-%m %H:%M") if last else None,
                            synced=meter.synced_at.strftime("%d-%m %H:%M") if meter.synced_at else None,
                            outcome=meter.outcome, stale=age is not None and age >= cfg["max_age_minutes"]*60,
                            label=meter.name+' · '+meter.key[-6:], series=series,
@@ -1120,7 +1152,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.7')
+    print('Climate Bridge 0.3.8')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
@@ -1155,7 +1187,7 @@ def main():
             delay = sync.finish(completed)
             if completed and sync.phase in ("ready","waiting","partial"):
                 deadline = time.monotonic()+delay
-                backfill.run(page, completed, delay)
+                backfill.idle(page, completed, delay)
                 delay = max(0,deadline-time.monotonic())
             elif sync.phase in ("retry","failed"):
                 backfill.close()
