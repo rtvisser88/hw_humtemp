@@ -61,3 +61,17 @@ configuration:
   migration_profile:
     name: Overstapcode
     description: Alleen voor de overstap vanaf de lokale versie. Kopieer de code uit de oude webinterface. Laat anders leeg.
+  rooms:
+    name: Ruimtes (optioneel)
+    description: Voeg alleen een ruimte toe als je extra berekeningen of eigen comfortgrenzen wilt. Gebruik de volledige meter-ID van twaalf tekens.
+    fields:
+      device_id:
+        name: Meter-ID
+      volume_m3:
+        name: Luchtvolume (m³)
+      target_pct:
+        name: Doelvochtigheid (%)
+      comfort_min:
+        name: Ondergrens comfort (%)
+      comfort_max:
+        name: Bovengrens comfort (%)

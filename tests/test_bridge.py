@@ -111,7 +111,7 @@ class Tests(unittest.TestCase):
         self.assertNotEqual(known[a].entity,known[c].entity)
         messages = {topic:data for call in send.call_args_list for topic,data,*_ in call.args[0]}
         configs = [json.loads(v) for k,v in messages.items() if k.endswith('/config')]
-        self.assertEqual(len({x['unique_id'] for x in configs}),6)
+        self.assertEqual(len({x['unique_id'] for x in configs}),24)
         for key, base, val in [(a,'house/a',21),(c,'climate_bridge_'+c,16)]:
             self.assertEqual(json.loads(messages[base+'/state'])['temperature'],val)
             self.assertEqual([x[1] for x in json.loads(messages[base+'/historie/data'])['temperature']],[val,val])

@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from datetime import date
+import climate
 import sqlite3
 import hashlib
 import secrets
@@ -39,6 +40,7 @@ def settings(options):
     for key,lo,hi in [('interval_seconds',300,3600),('max_age_minutes',10,360),('scan_minutes',5,180),('mqtt_port',1,65535)]:
         if not lo<=c[key]<=hi:
             raise ValueError('Ongeldige instelling '+key)
+    climate.rooms(c.get("rooms", []))
     return c
 
 def send(batch):
@@ -213,6 +215,8 @@ class Meter:
             raise ValueError("Ongeldige meter-ID")
         self.number = next(meter_numbers)
         self.key = key
+        self.room = climate.rooms(cfg.get("rooms", [])).get(key, {})
+        self.enabled = climate.enabled(self.room)
         self.legacy = legacy if legacy.get('id') == key else {}
         options = cfg if primary else {}
         self.base = options.get('mqtt_base') or self.legacy.get('base') or 'climate_bridge_' + key
@@ -231,6 +235,11 @@ class Meter:
                 raise OSError("Ongeldig bestand")
             if file.is_file() and file.name.startswith("klimaat"):
                 file.chmod(0o600)
+        self.field_file = self.cache/"klimaat-fields.txt"
+        try:
+            self.previous_fields = set(self.field_file.read_text().split())
+        except OSError:
+            self.previous_fields = set()
         self.load_cache()
         self.export_id = hashlib.sha256(key.encode()).hexdigest()[:16]
         self.archive = Archive(self.cache, TZ)
@@ -269,10 +278,29 @@ class Meter:
                 unit_of_measurement=unit,state_topic=self.base+"/state",expire_after=min(INTERVAL*2+300*max(1,len(active)),remaining),
                 value_template="{{ value_json."+kind+" }}",json_attributes_topic=self.base+"/time",device=self.device)
             configs.append((cfg['discovery_prefix']+'/'+topic,json.dumps(discovery),1,True))
-        send(configs)
+        extra, state = self.climate_messages((t,temp,vocht))
+        send(configs+extra)
         time.sleep(1)
-        send([(self.base+'/time',json.dumps(dict(meettijd=data['meettijd'])),1,False),
+        send([state, (self.base+'/time',json.dumps(dict(meettijd=data['meettijd'])),1,False),
               (self.base+'/state',json.dumps(data),1,False)])
+
+        self.remember_fields()
+
+    def remember_fields(self):
+        names = {field[0] for field, on in zip(climate.FIELDS,self.enabled) if on}
+        if names != self.previous_fields:
+            tmp = self.field_file.with_suffix(".tmp")
+            tmp.write_text(" ".join(sorted(names)))
+            tmp.replace(self.field_file)
+            self.previous_fields = names
+
+    def climate_messages(self, pair):
+        interval = INTERVAL*2 + 300*max(1,len(active))
+        extras, values = climate.messages(self, cfg["discovery_prefix"], interval,
+                                          MAX_AGE, datetime.now(TZ), pair)
+        configs = [(topic, json.dumps(conf) if conf else "", qos, retain)
+                   for topic,conf,qos,retain in extras]
+        return configs, (self.base+"/climate",json.dumps(values,allow_nan=False),1,False)
 
     def transfer_code(self):
         if not self.legacy or not Path("migration.json").is_file():
@@ -464,6 +492,8 @@ class Meter:
         return True
 
     def report(self, points, day):
+        previous = self.latest_pair or getattr(self, "last_known", None)
+        self.last_known = previous
         try:
             t, temp, h = self.finish(*points, day)
             self.log('Meetpaar ontvangen')
@@ -472,6 +502,14 @@ class Meter:
                 self.log('MQTT verzonden')
         except WaitForPair:
             self.log('Nog geen recent meetpaar.')
+            if cfg['publish'] and previous and datetime.now(TZ).timestamp()-previous[0].timestamp() >= MAX_AGE:
+                try:
+                    extra, state = self.climate_messages(previous)
+                    send(extra)
+                    time.sleep(1)
+                    send([state])
+                except Exception as exc:
+                    self.log("Meetstatus mislukt",type(exc).__name__)
         except Exception as exc:
             self.log('Verwerking mislukt', type(exc).__name__)
 
@@ -573,6 +611,7 @@ def chart_data(meters):
         except (OSError, ValueError):
             history = {}
         series = []
+        raw = {}
         for day in days:
             points = {}
             for kind in FIELDS:
@@ -585,10 +624,17 @@ def chart_data(meters):
                     except (ValueError, OverflowError, OSError):
                         continue
                     if str(t.date()) == day:
+                        raw.setdefault(int(stamp), {})[kind] = value
                         points.setdefault(t.hour * 60 + t.minute, {})[kind] = value
             series.append([[minute, v.get('temperature'), v.get('humidity')]
                            for minute, v in sorted(points.items())])
-        result.append(dict(label=meter.name+' · '+meter.key[-6:], series=series))
+        extra = [[], []]
+        rows = ((s, v.get("temperature"), v.get("humidity")) for s,v in sorted(raw.items()))
+        for stamp, _, _, values in climate.derive(rows, meter.room):
+            t = datetime.fromtimestamp(stamp/1000, TZ)
+            extra[int(t.date()==today)].append([t.hour*60+t.minute, *climate.rounded(values)])
+        result.append(dict(label=meter.name+' · '+meter.key[-6:], series=series,
+                           extra=extra, enabled=meter.enabled[:8]))
     return dict(days=days, meters=result)
 
 
@@ -636,17 +682,20 @@ class GraphHandler(BaseHTTPRequestHandler):
                 if period not in PERIODS or not date(1970, 1, 1) <= end <= local_date():
                     raise ValueError
                 if "csv" in params:
-                    key = params["csv"][0]
+                    token = params["csv"][0]
+                    key = token.removesuffix("-all")
                     meter = next((m for m in meters if m.export_id == key), None)
                     if meter is None:
                         self.send_error(404)
                         return
-                    data = meter.archive.export(end, period)
+                    data = (meter.archive.derived(end, period, meter.room, True)
+                            if token != key else meter.archive.export(end, period))
                     mime = "text/csv"
                     filename = f"klimaat-{meter.key[-6:]}-{end}-{period}d.csv"
                 else:
                     data = json.dumps(dict(today=str(local_date()), meters=[
-                        dict(label=m.name+' · '+m.key[-6:], rows=m.archive.series(end, period))
+                        dict(label=m.name+' · '+m.key[-6:], rows=m.archive.series(end, period),
+                             extra=m.archive.derived(end,period,m.room))
                         for m in meters])).encode()
                     mime = "application/json"
             except (ValueError, KeyError, OverflowError):
@@ -733,7 +782,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.2.1')
+    print('Climate Bridge 0.3.0')
     warn_transport(cfg)
     known = {}
     primary = primary_id()

@@ -1,5 +1,5 @@
 name: Climate Bridge
-version: "0.2.1"
+version: "0.3.0"
 slug: climate_bridge
 url: https://github.com/rtvisser88/hw_humtemp
 description: "Onafhankelijke koppeling voor temperatuur en luchtvochtigheid via HomeWizard Energy Web."
@@ -31,6 +31,7 @@ options:
   discovery_prefix: homeassistant
   history_entity: ""
   migration_profile: ''
+  rooms: []
 schema:
   hw_user: str
   hw_password: password
@@ -52,3 +53,9 @@ schema:
   discovery_prefix: str
   history_entity: str?
   migration_profile: str?
+  rooms:
+    - device_id: str
+      volume_m3: float?
+      target_pct: float?
+      comfort_min: float?
+      comfort_max: float?

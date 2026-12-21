@@ -5,6 +5,6 @@ RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-reco
     && pip install --no-cache-dir -r /tmp/requirements.txt \
     && useradd --create-home --uid 10001 climate
 WORKDIR /app
-COPY archive_db.py charts.html bridge.py logo.png dashboard.yaml ./
-RUN python -m py_compile bridge.py archive_db.py
+COPY climate.py archive_db.py charts.html bridge.py logo.png dashboard.yaml ./
+RUN python -m py_compile climate.py bridge.py archive_db.py
 CMD ["python", "-u", "bridge.py"]

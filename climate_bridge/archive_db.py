@@ -1,4 +1,5 @@
 """Private, per-meter archive. The two-day MQTT cache remains independent."""
+import climate
 import csv
 import io
 import math
@@ -92,3 +93,47 @@ class Archive:
                 t = datetime.fromtimestamp(stamp/1000, self.zone)
                 out.writerow([t.isoformat(), cell(temp), cell(hum)])
         return buf.getvalue().encode("utf-8-sig")
+
+    def derived(self, end, period, room, csv_output=False):
+        """One pass with a 60-minute lead-in, no new persisted measurements."""
+        self.check()
+        lo, hi = self.bounds(end, period)
+        groups = {}
+        if csv_output:
+            buf = io.StringIO()
+            writer = csv.writer(buf, delimiter=";")
+            writer.writerow(["Tijdstip", "Temperatuur (°C)", "Luchtvochtigheid (%)"] +
+                            [f"{label} ({unit})" if unit else label
+                             for _, label, unit in climate.FIELDS[:9]])
+        with closing(sqlite3.connect(self.path)) as db:
+            rows = db.execute("SELECT * FROM samples WHERE stamp>=? AND stamp<? ORDER BY stamp",
+                              (lo-climate.HOUR, hi))
+            for stamp, t, h, values in climate.derive(rows, room):
+                if stamp < lo:
+                    continue
+                when = datetime.fromtimestamp(stamp/1000, self.zone)
+                if csv_output:
+                    cells = [t,h,*climate.rounded(values[:8])]
+                    writer.writerow([when.isoformat()] +
+                                    ["" if v is None else str(v).replace(".", ",") for v in cells] +
+                                    ["" if h is None else climate.BANDS[values[8]]])
+                    continue
+                if period == 1:
+                    groups[when.hour*60+when.minute] = climate.rounded(values)
+                    continue
+                index = period-1-(end-when.date()).days
+                if index not in groups:
+                    groups[index] = [[0.,0] for _ in values]
+                for cell, value in zip(groups[index], [*values[:8],h]):
+                    if value is not None:
+                        cell[0] += value
+                        cell[1] += 1
+        if csv_output:
+            return buf.getvalue().encode("utf-8-sig")
+        result = []
+        for i, cells in sorted(groups.items()):
+            if period != 1:
+                cells = [s/n if n else None for s,n in cells]
+                cells[-1] = climate.comfort(cells[-1], room)
+            result.append([i, *climate.rounded(cells)])
+        return result
