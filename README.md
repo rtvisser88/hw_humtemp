@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.1
+# Climate Bridge 0.3.2
 
 ![Climate Bridge](climate_bridge/icon.png)
 

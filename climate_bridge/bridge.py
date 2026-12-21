@@ -270,6 +270,7 @@ class Meter:
         self.legacy = legacy if legacy.get('id') == key else {}
         options = cfg if primary else {}
         self.base = options.get('mqtt_base') or self.legacy.get('base') or 'climate_bridge_' + key
+        self.primary = primary
         self.name = cfg["device_name"] if primary else "Klimaat " + key[-6:]
         self.device = dict(identifiers=[self.base], name=self.name,
                            manufacturer='HomeWizard', model=cfg['device_model'])
@@ -713,8 +714,10 @@ def chart_data(meters):
 
 def chart_page(meters, snapshot, nonce=""):
     logo = base64.b64encode(Path(__file__).with_name('logo.png').read_bytes()).decode()
-    panels = ''.join('<article data-key="'+m.export_id+'"><small>'+escape(m.name)+' · '+m.key[-6:]+
-                     '</small><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
+    panels = ''.join('<article data-key="'+m.export_id+'"><div class="meter-head"><div class="identity">'+
+                     '<div class="meter-name">'+escape(m.name if m.primary else "Klimaat")+'</div>'+
+                     '<small class="meter-id">ID '+m.key[-6:]+'</small></div>'+
+                     '<div class="downloads"></div></div><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
     template = Path(__file__).with_name('charts.html').read_text()
     return (template.replace('@@SYNC@@', sync.token).replace('@@NONCE@@', nonce).replace('@@LOGO@@', logo)
             .replace('@@DATA@@', json.dumps(snapshot).replace('<', r'\u003c'))
@@ -869,7 +872,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.1')
+    print('Climate Bridge 0.3.2')
     warn_transport(cfg)
     known = {}
     primary = primary_id()

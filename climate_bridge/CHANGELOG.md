@@ -1,3 +1,8 @@
+# 0.3.2
+
+- De meternaam staat boven het verkorte ID. De CSV-links passen zich aan de schermbreedte aan.
+- Geen wijzigingen in configuratie, MQTT of historie.
+
 # 0.3.1
 
 - De einddatum en periode staan op gelijke hoogte. De middelste zoomknop toont de zichtbare duur, ook bij zoomen met twee vingers. Tik erop om de hele dag te zien.

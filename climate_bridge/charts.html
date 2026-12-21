@@ -16,7 +16,11 @@ nav button:nth-child(4){flex:0 0 56px;padding:0;white-space:nowrap;font-variant-
 @media(max-width:350px){nav{gap:4px}nav button{font-size:12px;padding:0}}
 button[aria-pressed=true]{background:#8adfff;color:#08212e}
 button:disabled{opacity:.42}
-article{margin-top:22px}article>small{font-size:17px;font-weight:600}
+article{margin-top:22px}.meter-head,.downloads{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}
+.identity{min-width:0;flex:1 1 112px}
+.meter-name{font-size:18px;font-weight:600;color:#7edcff;overflow-wrap:anywhere}
+.meter-id{display:block;color:#abc0d0;font:12px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+.downloads{gap:12px;margin-left:auto}
 section{margin:10px 0 16px;padding:14px;background:#182735;border:1px solid #293d4d;border-radius:18px}
 strong{font-size:25px;line-height:1.3}
 canvas{display:block;width:100%;height:182px;touch-action:pan-y;cursor:crosshair;outline-offset:2px}
@@ -27,7 +31,7 @@ summary{cursor:pointer;padding-top:10px}textarea{width:100%;background:#101820;p
 .period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 label{color:#abc0d0;font-size:13px;min-width:0}
 input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;border:1px solid #405669;border-radius:10px;height:44px;min-height:44px;max-height:44px;max-width:100%;margin:4px 0 0;padding:0 8px;font:16px system-ui;box-sizing:border-box}
-.export,.expanded{float:right;color:#8adfff;font-size:14px;padding:3px 0 8px}
+.export,.expanded{color:#8adfff;font-size:13px;padding:10px 0;white-space:nowrap}
 .tabs{display:flex;gap:4px;padding:4px;background:#152432;border-radius:14px;margin:12px 0}
 .tabs button{flex:1;background:transparent;font-size:13px;padding:2px;min-width:0}
 .tabs button[aria-pressed=true]{color:#10202a;background:#8adfff}
@@ -36,8 +40,7 @@ input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;
 .band{border-radius:12px;padding:10px 12px;background:#182735;font-size:14px;margin-top:12px;border-left:5px solid #6c8499}
 .band[data-level="2"]{border-color:#57e7bb}.band[data-level="1"],.band[data-level="3"]{border-color:#ffab60}
 .band[data-level="0"],.band[data-level="4"]{border-color:#ff7098}
-article>small{overflow-wrap:anywhere;display:block}
-.export,.expanded{margin-left:10px;font-size:13px}
+
 @media(max-width:390px){.tabs button{font-size:12px}.row h2{font-size:14px}.stats{font-size:11px}}
 #until{-webkit-appearance:none;appearance:none;line-height:42px;text-align:left}
 #until::-webkit-date-and-time-value{text-align:left;line-height:42px;margin:0}
@@ -65,7 +68,7 @@ article>small{overflow-wrap:anywhere;display:block}
 <p id="network" role="status"></p>
 <p id="status" role="status"></p>
 <main>@@PANELS@@</main>
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.1</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.2</footer>
 <script nonce="@@NONCE@@">
 'use strict';
 document.querySelectorAll('textarea[readonly]').forEach(t=>t.addEventListener('click',()=>t.select()));
@@ -210,16 +213,18 @@ function draw(plot,rows,minute){
 }
 document.querySelectorAll('.plots').forEach(container=>{
   const link=document.createElement('a');
+  const meterLabel=data.meters[views.length].label;
   link.className='export';link.textContent='CSV ↓';link.download='';
-  link.setAttribute('aria-label','CSV downloaden voor '+container.previousElementSibling.textContent);
+  link.setAttribute('aria-label','CSV downloaden voor '+meterLabel);
   const article=container.parentElement;
-  article.prepend(link);
+  const downloads=article.querySelector(".downloads");
+  downloads.append(link);
   const view={minute:null,plots:[],link,key:article.dataset.key};views.push(view);
   const full=link.cloneNode(true);
   full.className='expanded';
   full.textContent='CSV uitgebreid ↓';
-  full.setAttribute('aria-label','CSV met berekeningen voor '+container.previousElementSibling.textContent);
-  article.prepend(full);
+  full.setAttribute('aria-label','CSV met berekeningen voor '+meterLabel);
+  downloads.append(full);
   view.full=full;
   view.container=container;
   view.enabled=data.meters[views.length-1].enabled;

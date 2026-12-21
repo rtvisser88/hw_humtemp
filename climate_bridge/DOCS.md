@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.1
+# Climate Bridge 0.3.2
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Met MQTT krijgt elke meter naast temperatuur, vochtigheid en daghistorie ook berekende waarden en meetstatus.
 

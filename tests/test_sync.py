@@ -113,6 +113,7 @@ class Synchronization(unittest.TestCase):
         today=b.local_date()
         t=datetime.combine(today,datetime.min.time(),tzinfo=b.TZ)
         self.m.save_history(today,{t:20},{t:60})
+        self.m.name="Berging"
         fail=[True]
         requests=[]
         def route(r):
@@ -139,8 +140,20 @@ class Synchronization(unittest.TestCase):
             page.on("pageerror",lambda e: errors.append(str(e)))
             page.route("**/*",route)
             page.goto("http://test.invalid/ingress/")
+            name=page.locator(".meter-name")
+            ident=page.locator(".meter-id")
+            self.assertEqual(name.inner_text(),"Berging")
+            self.assertEqual(ident.inner_text(),"ID abcdef")
+            self.assertEqual(ident.evaluate("e=>getComputedStyle(e).fontSize"),"12px")
+            self.assertIn("abcdef",page.locator(".expanded").get_attribute("aria-label"))
             for width in [320,375,390,402,430,768]:
                 page.set_viewport_size({"width":width,"height":844})
+                title=name.bounding_box()
+                tag=ident.bounding_box()
+                self.assertGreaterEqual(tag["y"],title["y"]+title["height"]-0.1)
+                self.assertEqual(title["x"],tag["x"])
+                links=page.locator(".downloads").bounding_box()
+                self.assertTrue(links["x"]>=title["x"]+title["width"] or links["y"]>=tag["y"]+tag["height"]-0.1)
                 a=page.locator("#until").bounding_box()
                 d=page.locator("#period").bounding_box()
                 self.assertEqual((a["height"],d["height"]),(44,44))
