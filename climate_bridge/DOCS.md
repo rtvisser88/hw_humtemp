@@ -1,4 +1,4 @@
-# Climate Bridge 0.1.8
+# Climate Bridge 0.1.9
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont afbeeldingen van gisteren. Via MQTT krijg je per meter twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
 
@@ -33,7 +33,13 @@ Ontbreekt een meter? Bekijk of beide daggrafieken zichtbaar zijn. Zie je alleen 
 
 Open **Logboek** en wacht de eerste ronde af. Die kan enkele minuten duren. Controleer de regels met *Dagscan*, *Meettijd* en *Historie-entiteit*. Vergelijk de temperatuur, luchtvochtigheid en vooral het tijdstip met stap 1. De app combineert alleen metingen met dezelfde tijd. Een meetpunt van gisteren kan rond middernacht tijdelijk het laatste geldige punt zijn.
 
-Open **Info → Webinterface openen**. Hier vind je na een geslaagde scan de afbeeldingen van gisteren en een dashboardvoorbeeld. De uitlezing zelf vereist geen MQTT. Ga verder voor de drie entiteiten in Home Assistant.
+Open **Info → Webinterface openen**. Hier vind je na een geslaagde scan de interactieve grafieken van vandaag en gisteren en een dashboardvoorbeeld. De uitlezing zelf vereist geen MQTT. Ga verder voor de drie entiteiten in Home Assistant.
+
+### Grafieken bedienen
+
+Kies **Vandaag** of **Gisteren**. Veeg horizontaal of sleep de aanwijzer. Beide grafieken tonen hetzelfde tijdstip in de ingestelde tijdzone. Gebruik de pijltjestoetsen voor stappen van vijf minuten. Zoom met twee vingers of met **+** en **−**. Tik op **24 u** voor de hele dag en de laatste meting.
+
+De stippellijnen markeren minimum en maximum. Het gemiddelde gebruikt alle gevonden punten van de gekozen dag. Een streepje betekent dat op dat tijdstip geen meting beschikbaar is. De app laat gaten open. De pagina controleert elke minuut de lokale gegevens. Hoe snel er nieuwe meetpunten zijn, hangt af van HomeWizard en de ingestelde intervallen. De webinterface werkt zonder HACS of MQTT.
 
 ## 4. Verbind MQTT
 
@@ -48,7 +54,7 @@ Open **Info → Webinterface openen**. Hier vind je na een geslaagde scan de afb
 
 1. Open **Instellingen → Apparaten & diensten → MQTT → Apparaten** en zoek de ingestelde apparaatnaam. Controleer **Temperatuur**, **Luchtvochtigheid** en **Daghistorie**. Zet daarna desgewenst automatisch starten voor Climate Bridge aan.
 2. De waarde van Daghistorie is het totale aantal gevonden punten van beide reeksen. Onder **Ontwikkelaarshulpmiddelen → Toestanden** vind je bij die sensor de attributen `temperature` en `humidity`. De tijdstippen zijn uitgedrukt in milliseconden sinds 1970. De gewone geschiedenis van de twee actuele sensoren begint bij ontvangst.
-3. Voor de interactieve grafieken installeer je [HACS](https://www.hacs.xyz/docs/use/download/download/) als het nog ontbreekt. Zoek binnen HACS naar **ApexCharts Card**, download de kaart en vernieuw je browser of sluit de mobiele app en open hem opnieuw.
+3. Voor de optionele grafieken op je eigen dashboard installeer je [HACS](https://www.hacs.xyz/docs/use/download/download/) als het nog ontbreekt. Zoek binnen HACS naar **ApexCharts Card**, download de kaart en vernieuw je browser of sluit de mobiele app en open hem opnieuw.
 4. Open de webinterface van Climate Bridge. Klap **Dashboardkaart** open en kopieer de YAML. Kies op je eigen dashboard **Bewerken → Kaart toevoegen → Handmatig**, plak de YAML en sla op. Controleer in beide reeksen de entiteits-ID. Bij een eerder hernoemde sensor kan deze afwijken van de voorgestelde ID.
 5. De tijdas begint gisteren om middernacht en beslaat 48 uur. Het resterende deel van vandaag is leeg. Rond een klokwisseling kan de tijdas een uur afwijken. Dubbelzinnige lokale tijden worden overgeslagen. De app tekent alleen gevonden punten. Een volledige dag met metingen om de vijf minuten heeft normaal 288 punten per reeks.
 
@@ -130,11 +136,11 @@ De nieuwe installatie heeft eigen opslag en leest de twee dagen opnieuw uit. Bes
 - **Geen recent meetpaar** — Vergelijk de tijden in beide grafieken. Vaker pollen maakt de brongegevens niet actueler.
 - **Not authorized** — Controleer de MQTT-inlognaam, het wachtwoord, de broker en de rechten. Controleer het Mosquitto-logboek.
 - **Geen sensoren** — Controleer publiceren, de MQTT-integratie en de discovery-prefix. Wacht tot de eerste uitleesronde is voltooid.
-- **Geen grafiek van gisteren** — Kijk of beide regels *Daggrafiek opgeslagen* voorkomen. De datumknoppen of grafiekopmaak kunnen bij HomeWizard veranderen.
+- **Geen grafiek van gisteren** — Controleer de regels *Dagscan* voor beide metingen en de datum van gisteren. De datumknoppen of grafiekopmaak kunnen bij HomeWizard veranderen.
 - **Custom element doesn't exist** — Controleer of ApexCharts Card is geladen. Vernieuw de pagina. Bij een lege kaart controleer je de werkelijke historie-ID en beide attributen.
 
 ## Privacy en ondersteuning
 
-De app bewaart metingen en afbeeldingen lokaal. MQTT bewaart de laatste configuratie en historie als retained berichten. Home Assistant kan ontvangen gegevens langer bewaren. Houd logboeken, codes en back-ups privé. Plaats bij een probleem in [GitHub Issues](https://github.com/rtvisser88/hw_humtemp/issues) alleen de versie, de foutmelding en de stappen om het probleem te reproduceren. Verwijder eerst identificerende gegevens.
+De app bewaart metingen lokaal. MQTT bewaart de laatste configuratie en historie als retained berichten. Home Assistant kan ontvangen gegevens langer bewaren. Houd logboeken, codes en back-ups privé. Plaats bij een probleem in [GitHub Issues](https://github.com/rtvisser88/hw_humtemp/issues) alleen de versie, de foutmelding en de stappen om het probleem te reproduceren. Verwijder eerst identificerende gegevens.
 
 Onafhankelijk project onder de MIT-licentie. Controleer voor gebruik de voorwaarden van HomeWizard. De webinterface kan veranderen en de app garandeert geen volledige uitlezing.

@@ -42,7 +42,7 @@ class BrowserTest(unittest.TestCase):
             assert len(known)==2
             for i,k in enumerate(keys):
                 meter=known[k]
-                self.assertEqual(len(list(meter.cache.glob("*.png"))), 2)
+                self.assertEqual(len(list(meter.cache.glob("*.png"))), 0)
                 self.assertEqual(len(meter.history), 2)
                 for day in meter.history.values():
                     assert list(day['temperature'].values())==[[20.3,18.6][i]]

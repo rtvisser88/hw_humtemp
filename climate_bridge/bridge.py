@@ -272,14 +272,6 @@ class Meter:
             v=float(m[4].replace(",","."))
             if (-50<=v<=80 if soort=="temperature" else 0<=v<=100):
                 punten[tijd]=v
-        if gisteren and punten and local_date()==dag+timedelta(days=1):
-            page.mouse.move(1,1)
-            page.wait_for_timeout(400)
-            pad=self.cache/(str(dag)+"-"+soort+".png")
-            tmp=pad.with_suffix(".tmp")
-            tmp.write_bytes(chart.screenshot(type="png",timeout=6000))
-            tmp.replace(pad)
-            self.log("Daggrafiek opgeslagen",soort,dag)
         return punten
 
     def read_day(self,page,soort,dag,gisteren):
@@ -407,8 +399,7 @@ class Meter:
         yesterday = day - timedelta(days=1)
         now = datetime.now(TZ)
         slot = (now.hour * 60 + now.minute) // 15
-        complete = all((self.cache / f'{yesterday}-{kind}.png').exists()
-                       and (yesterday, True, kind) in self.scans for kind in self.kinds)
+        complete = all((yesterday, True, kind) in self.scans for kind in self.kinds)
         attempt = (day, slot // 24 if complete and slot >= 6 else slot + 10)
         if self.last_attempt == attempt:
             return False
@@ -517,42 +508,65 @@ def refresh(page, known, primary):
     return primary
 
 
+def chart_data(meters):
+    today = local_date()
+    days = [str(today - timedelta(days=1)), str(today)]
+    result = []
+    for meter in meters:
+        # The writer replaces this file atomically after each collection.
+        try:
+            history = json.loads(meter.history_file.read_text())
+        except (OSError, ValueError):
+            history = {}
+        series = []
+        for day in days:
+            points = {}
+            for kind in FIELDS:
+                values = history.get(day, {}).get(kind, {})
+                for stamp, value in values.items():
+                    if not isinstance(value, (int, float)) or not -50 <= value <= 100:
+                        continue
+                    try:
+                        t = datetime.fromtimestamp(int(stamp) / 1000, TZ)
+                    except (ValueError, OverflowError, OSError):
+                        continue
+                    if str(t.date()) == day:
+                        points.setdefault(t.hour * 60 + t.minute, {})[kind] = value
+            series.append([[minute, v.get('temperature'), v.get('humidity')]
+                           for minute, v in sorted(points.items())])
+        result.append(dict(label=meter.name+' · '+meter.key[-6:], series=series))
+    return dict(days=days, meters=result)
+
+
+def chart_page(meters, snapshot):
+    logo = base64.b64encode(Path(__file__).with_name('logo.png').read_bytes()).decode()
+    panels = ''.join('<article><small>'+escape(m.name)+' · '+m.key[-6:]+
+                     '</small><div class="plots"></div>'+m.panel()+'</article>' for m in meters)
+    template = Path(__file__).with_name('charts.html').read_text()
+    return (template.replace('@@LOGO@@', logo)
+            .replace('@@DATA@@', json.dumps(snapshot).replace('<', r'\u003c'))
+            .replace('@@PANELS@@', panels)).encode()
+
+
 class GraphHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
     def do_GET(self):
         if self.client_address[0] != "172.30.32.2":
             self.send_error(403)
             return
-        dag = local_date() - timedelta(days=1)
-        html = """<!doctype html><html lang="nl"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Klimaat van gisteren</title>
-<style>body{background:#101820;color:#f5fbff;font:16px system-ui;margin:auto;max-width:900px;padding:20px}
-h1{font-size:26px;margin:6px 0 24px}h2{font-size:18px}small{color:#74d7fa}
-section{padding:10px 16px 18px;background:#1d2b37;border-radius:16px;margin:18px 0}
-img{display:block;width:100%;background:black;border-radius:8px}p{line-height:1.55;color:#c5d4dc}textarea{width:100%;box-sizing:border-box;background:#101820;color:#fff;padding:10px;border:1px solid #74d7fa;border-radius:8px}summary{cursor:pointer;color:#74d7fa;padding:12px 0}details{border-top:1px solid #364d5c}</style>"""
-        logo=Path(__file__).with_name("logo.png")
-        if logo.is_file():
-            html += '<img alt="Climate Bridge" style="float:right;width:58px" src="data:image/png;base64,'+base64.b64encode(logo.read_bytes()).decode()+'">'
         meters = active
-        if not meters:
-            html += "<p>Nog geen meter gevonden. Controleer beide daggrafieken en het logboek.</p>"
-        for meter in meters:
-            html += "<small>"+escape(meter.name)+" · "+meter.key[-6:]+" · GISTEREN</small><h1>"+dag.strftime("%d-%m-%Y")+"</h1>"
-            for soort, naam in [("temperature","Temperatuur · °C"),("humidity","Luchtvochtigheid · %")]:
-                pad = meter.cache / (str(dag)+"-"+soort+".png")
-                html += "<section><h2>"+naam+"</h2>"
-                if pad.exists():
-                    html += '<img alt="'+naam+'" src="data:image/png;base64,'+base64.b64encode(pad.read_bytes()).decode()+'">'
-                else:
-                    html += "<p>Nog geen bevestigde grafiek. Controleer het logboek en vernieuw deze pagina.</p>"
-                html += "</section>"
-            html += meter.panel()
-        data = (html+"<p>Bron · HomeWizard Energy Web. Dit zijn afbeeldingen van de daggrafieken.</p></html>").encode()
+        snapshot = chart_data(meters)
+        if urlsplit(str(self.path)).query == 'data':
+            data = json.dumps(snapshot).encode()
+            mime = 'application/json'
+        else:
+            data = chart_page(meters, snapshot)
+            mime = 'text/html'
         self.send_response(200)
-        self.send_header("Content-Type","text/html; charset=utf-8")
-        self.send_header("Cache-Control","no-store")
+        self.send_header("Content-Type", mime+"; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -606,7 +620,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.1.8')
+    print('Climate Bridge 0.1.9')
     known = {}
     primary = primary_id()
     try:
