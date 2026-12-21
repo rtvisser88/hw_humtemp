@@ -5,7 +5,21 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - run: docker build -t climate-test climate_bridge
-      - run: docker run --rm --user climate --network none -v "$PWD:/repo:ro" -w /repo climate-test python -B -m unittest discover -s tests -v
+      - name: Install coverage in a separate test image
+        run: |
+          docker build -t climate-coverage - <<'EOF'
+          FROM climate-test
+          RUN pip install --no-cache-dir coverage==7.10.7
+          EOF
+      - name: Offline tests and Python coverage
+        run: |
+          docker run --rm --user climate --network none -v "$PWD:/repo:ro" -w /repo \
+            -e COVERAGE_FILE=/tmp/.coverage -e PYTHONDONTWRITEBYTECODE=1 climate-coverage \
+            sh -ec 'python -m coverage run --source=climate_bridge -m unittest discover -s tests -v
+                    python -m coverage report -m --fail-under=85'
