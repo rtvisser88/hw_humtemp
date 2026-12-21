@@ -4,7 +4,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Climate Bridge</title>
 <style nonce="@@NONCE@@">
-.plots section:first-child strong{color:#ff963c}.plots section:nth-child(2) strong{color:#43c6ff}
 *{box-sizing:border-box}
 body{margin:auto;max-width:860px;background:#0d1721;color:#f4f9fc;padding:18px 14px 36px;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums;color-scheme:dark}
 header,nav,.row,.stats{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -26,7 +25,18 @@ summary{cursor:pointer;padding-top:10px}textarea{width:100%;background:#101820;p
 .period{display:grid;grid-template-columns:1.2fr 1fr;gap:12px;margin:12px 0}
 label{color:#abc0d0;font-size:13px;min-width:0}
 input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;border:1px solid #405669;border-radius:10px;height:42px;padding:5px;font:15px system-ui;margin-top:4px}
-.export{float:right;color:#8adfff;font-size:14px;padding:3px 0 8px}
+.export,.expanded{float:right;color:#8adfff;font-size:14px;padding:3px 0 8px}
+.tabs{display:flex;gap:4px;padding:4px;background:#152432;border-radius:14px;margin:12px 0}
+.tabs button{flex:1;background:transparent;font-size:13px;padding:2px;min-width:0}
+.tabs button[aria-pressed=true]{color:#10202a;background:#8adfff}
+.stats{flex-wrap:wrap}.stats span{white-space:nowrap}
+.plots strong{color:var(--ink)}.hot{--ink:#ffab60}.blue{--ink:#6ed4ff}.mint{--ink:#57e7bb}.purple{--ink:#c5abff}
+.band{border-radius:12px;padding:10px 12px;background:#182735;font-size:14px;margin-top:12px;border-left:5px solid #6c8499}
+.band[data-level="2"]{border-color:#57e7bb}.band[data-level="1"],.band[data-level="3"]{border-color:#ffab60}
+.band[data-level="0"],.band[data-level="4"]{border-color:#ff7098}
+article>small{overflow-wrap:anywhere;display:block}
+.export,.expanded{margin-left:10px;font-size:13px}
+@media(max-width:390px){.tabs button{font-size:12px}.row h2{font-size:14px}.stats{font-size:11px}}
 </style>
 <header><div><h1>Climate Bridge</h1><p id="date"></p></div><img alt="" src="data:image/png;base64,@@LOGO@@"></header>
 <nav aria-label="Dag en vergroting">
@@ -34,10 +44,13 @@ input,select{background:#203243;color:#fff;display:block;width:100%;min-width:0;
 <button aria-label="Hele dag">24 u</button><button aria-label="Inzoomen">+</button>
 </nav>
 <div class="period"><label>Einddatum<input type="date" id="until" min="1970-01-01"></label><label>Periode<select id="period"><option value="1">1 dag</option><option value="7">7 dagen</option><option value="30">30 dagen</option><option value="365">365 dagen</option></select></label></div>
+<div class="tabs" role="group" aria-label="Grafieken">
+<button aria-pressed="true">Overzicht</button><button>Klimaat</button><button>Trends</button><button hidden>Ruimte</button>
+</div>
 <p id="hint">Veeg over de grafiek voor de meetwaarden. Zoom met twee vingers of met + en −.</p>
 <p id="status" role="status"></p>
 <main>@@PANELS@@</main>
-<footer>HomeWizard Energy Web · Climate Bridge 0.2.1</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.0</footer>
 <script nonce="@@NONCE@@">
 'use strict';
 document.querySelectorAll('textarea[readonly]').forEach(t=>t.addEventListener('click',()=>t.select()));
@@ -117,8 +130,10 @@ function controls(canvas,view){
 }
 function draw(plot,rows,minute){
   const {canvas,index,color,unit,box}=plot;
-  const values=rows.filter(r=>r[index]!==null);
-  const fmt=v=>v==null?'—':v.toFixed(index===1?1:0).replace('.',',')+unit;
+  const values=rows.filter(r=>Number.isFinite(r[index]));
+  const digits=index===2?0:index>=5 && index<=7?2:1;
+  const factor=10**digits;
+  const fmt=v=>v==null?'—':v.toFixed(digits).replace('.',',')+unit;
   const value=rows.find(r=>r[0]===minute)?.[index];
   box.querySelector('strong').textContent=fmt(value);
   box.querySelector('time').textContent=minute==null?'':cursor(minute);
@@ -140,7 +155,7 @@ function draw(plot,rows,minute){
   stats.replaceChildren(...['Min '+fmt(min),'Gem. '+fmt(mean),'Max '+fmt(max)].map(s=>{
     const el=document.createElement('span');el.textContent=s;return el;
   }));
-  const step=Math.max(1,Math.ceil((max-min)* (index===1?10:1)/4))/(index===1?10:1);
+  const step=Math.max(1,Math.ceil((max-min)* factor/4))/factor;
   const low=Math.floor(min/step)*step-step;
   const high=Math.ceil(max/step)*step+step;
   const end=w-right,bottom=h-30;
@@ -151,7 +166,7 @@ function draw(plot,rows,minute){
   }
   for(let v=low;v<=high+0.001;v+=step){
     line(left,y(v),end,y(v),'#324452');
-    c.fillText((Math.abs(v)<0.001?0:v).toFixed(index===1?1:0).replace('.',','),end+5,y(v)+4);
+    c.fillText((Math.abs(v)<0.001?0:v).toFixed(digits).replace('.',','),end+4,y(v)+4,right-5);
   }
   const ticks=w<450?(count===7?3:4):6;
   for(let i=0;i<=ticks;i++){
@@ -184,14 +199,57 @@ document.querySelectorAll('.plots').forEach(container=>{
   const article=container.parentElement;
   article.prepend(link);
   const view={minute:null,plots:[],link,key:article.dataset.key};views.push(view);
-  for(const [index,name,color,unit] of [[1,'Temperatuur','#ff963c',' °C'],[2,'Luchtvochtigheid','#43c6ff','%']]){
-    const box=document.createElement('section');
-    box.innerHTML='<div class="row"><h2>'+name+'</h2><time></time></div><strong></strong><canvas tabindex="0" role="slider" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="1435"></canvas><div class="stats"></div>';
-    container.append(box);
-    const canvas=box.querySelector('canvas');
-    controls(canvas,view);view.plots.push({index,box,canvas,color,unit});
-  }
+  const full=link.cloneNode(true);
+  full.className='expanded';
+  full.textContent='CSV uitgebreid ↓';
+  full.setAttribute('aria-label','CSV met berekeningen voor '+container.previousElementSibling.textContent);
+  article.prepend(full);
+  view.full=full;
+  view.container=container;
+  view.enabled=data.meters[views.length-1].enabled;
+  view.band=document.createElement('div');
+  view.band.className='band';
+  container.before(view.band);
 });
+const groups=[
+  [[1,'Temperatuur','hot',' °C'],[2,'Luchtvochtigheid','blue','%']],
+  [[3,'Absolute luchtvochtigheid','mint',' g/m³'],[4,'Dauwpunt','purple',' °C']],
+  [[5,'Temperatuurtrend','hot',' °C/u'],[6,'Vochtigheidstrend','blue',' pp/u'],[7,'Absolute vochttrend','mint',' g/m³/u']],
+  [[8,'Waterdamp in de lucht','blue',' g'],[9,'Theoretisch te verwijderen','mint',' ml'],[10,'Afwijking van doel','purple',' pp']]
+];
+const tabs=Array.from(document.querySelectorAll('.tabs button'));
+const levels=['Zeer droog','Droog','Comfortabel','Vochtig','Zeer vochtig'];
+tabs[3].hidden=!views.some(v=>v.enabled.slice(5).some(Boolean));
+let group=0;
+function switchGroup(n){
+  group=n;
+  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(n===i)));
+  for(const view of views){
+    view.plots=[];
+    view.container.replaceChildren();
+    view.band.hidden=n!==0;
+    for(const [index,name,tone,unit] of groups[n]){
+      if(index>2 && !view.enabled[index-3])continue;
+      const box=document.createElement('section');
+      box.className=tone;
+      box.innerHTML='<div class="row"><h2></h2><time></time></div><strong></strong><canvas tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="1435"></canvas><div class="stats"></div>';
+      box.querySelector('h2').textContent=name;
+      view.container.append(box);
+      const canvas=box.querySelector('canvas');
+      canvas.setAttribute('aria-label',name);
+      const color=getComputedStyle(box).getPropertyValue('--ink').trim();
+      controls(canvas,view);view.plots.push({index,box,canvas,color,unit});
+    }
+    if(!view.plots.length)view.container.textContent='Geen ruimte-instellingen voor deze meter.';
+    if(n===3 && view.plots.length){
+      const note=document.createElement('p');
+      note.textContent='Schatting voor alleen de lucht bij gelijke temperatuur. Historie gebruikt de huidige instellingen.';
+      view.container.append(note);
+    }
+  }
+  render();
+}
+tabs.forEach((b,i)=>b.onclick=()=>switchGroup(i));
 function render(){
   until.value=last;period.value=String(count);
   document.querySelector('#date').textContent=count===1?
@@ -201,8 +259,15 @@ function render(){
   hint.textContent=count===1?dayHint:'Elke stip is een daggemiddelde. Veeg naar een datum en tik op 24 u om die dag te openen. De statistieken gelden voor de getoonde daggemiddelden.';
   if(!views.length)statusLine.textContent='Wachten op de eerste meter…';
   views.forEach((v,i)=>{
-    const rows=archive?archive[i].rows:data.meters[i].series[day];
+    const raw=archive?archive[i].rows:data.meters[i].series[day];
+    const extra=archive?archive[i].extra:data.meters[i].extra[day];
+    const lookup=new Map(extra.map(r=>[r[0],r.slice(1)]));
+    const rows=raw.map(r=>[...r,...(lookup.get(r[0])||[])]);
+    const level=lookup.get(v.minute??raw.at(-1)?.[0])?.[8];
+    v.band.dataset.level=String(level);
+    v.band.textContent=(count===1?'Vochtcomfort':'Vochtcomfort bij daggemiddelde')+' · '+(levels[level]??'Geen meting');
     v.link.href='?end='+last+'&period='+count+'&csv='+v.key;
+    v.full.href=v.link.href+'-all';
     v.latest=rows.at(-1)?.[0];
     for(const plot of v.plots)draw(plot,rows,v.minute??v.latest);
   });
@@ -260,7 +325,7 @@ async function refresh(){
     statusLine.textContent='';render();
   }catch{statusLine.textContent='Verversen mislukt. De laatste gegevens blijven zichtbaar.'}
 }
-render();window.addEventListener('resize',render);
+switchGroup(0);window.addEventListener('resize',render);
 document.addEventListener('visibilitychange',refresh);setInterval(refresh,60000);
 </script>
 </html>

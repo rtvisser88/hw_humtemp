@@ -11,3 +11,5 @@ Bij ingeschakelde MQTT-publicatie ontvangt de ingestelde broker apparaatnamen, i
 De standaardlogboeken gebruiken meternummers die per start kunnen veranderen. Ze vermelden onder meer scandatum, meetpuntaantallen en foutsoort. Ook oude logboeken kunnen nog namen, meetwaarden en identificatie bevatten. Controleer ze voordat je iets deelt.
 
 Verwijdering van de app wist niet vanzelf kopieën bij HomeWizard, op de broker, in Home Assistant, in downloads of back-ups. Beheer die afzonderlijk.
+
+Ruimte-instellingen staan in de appconfiguratie. Berekende waarden kunnen informatie over de ruimte en het gekozen vochtigheidsdoel prijsgeven via Ingress, uitgebreide CSV en MQTT. De app slaat per meter lokaal bij welke extra sensoren zijn gepubliceerd om vervallen discovery-berichten te verwijderen. De berekeningen gebruiken geen extra externe dienst.

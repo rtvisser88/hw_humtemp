@@ -81,7 +81,7 @@ class Multi(unittest.TestCase):
             state = states[self.known[key].base + "/state"]
             self.assertEqual((state["temperature"], state["humidity"]), pair)
         configs = [json.loads(v) for topic, v, *_ in self.messages if topic.endswith("/config")]
-        self.assertEqual(len({c["unique_id"] for c in configs}), 9)
+        self.assertEqual(len({c["unique_id"] for c in configs}), 36)
         self.assertEqual(len({c["device"]["identifiers"][0] for c in configs}), 3)
 
     def test_all_720_graph_orders_without_id(self):

@@ -1,16 +1,42 @@
-# Climate Bridge 0.2.1
+# Climate Bridge 0.3.0
 
-Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Via MQTT krijg je per meter twee actuele sensoren en een aparte sensor met meetpunten van gisteren en vandaag.
+Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Met MQTT krijgt elke meter naast temperatuur, vochtigheid en daghistorie ook berekende waarden en meetstatus.
 
 **Heb je de lokale versie al?** Lees eerst ‘Overstappen’ onderaan. Laat de twee versies nooit tegelijk publiceren voor dezelfde meter.
 
-## Testversie 0.2.1
+## Testversie 0.3.0
 
-Maak voor de proef een back-up inclusief appgegevens. Test bij voorkeur met een kopie in een geïsoleerde Home Assistant-omgeving. Laat de productieversie en testversie nooit tegelijk naar dezelfde MQTT-topics publiceren. Controleer na opstarten de bestaande meter, een oudere dag, de CSV, beide actuele waarden en de bestaande entiteits-ID’s. Herstart en controleer de historie opnieuw. Herstel bij problemen de back-up van 0.2.0.
+Maak voor de proef een back-up inclusief appgegevens. Test bij voorkeur met een kopie in een geïsoleerde Home Assistant-omgeving. Laat de productieversie en testversie nooit tegelijk naar dezelfde MQTT-topics publiceren. Controleer na opstarten de bestaande meter, een oudere dag, de CSV, beide actuele waarden en de bestaande entiteits-ID’s. Herstart en controleer de historie opnieuw. Herstel bij problemen de back-up van je vorige versie.
 
 Er zijn geen nieuwe verplichte opties. Logboeken gebruiken tijdelijke meternummers. Controleer meetwaarden en tijdstippen in de webinterface. Bij een onbevestigde login volgt een pauze van vijf minuten voordat de app afsluit. Controleer dan het account. De waarschuwing voor een externe MQTT-broker zonder TLS verandert de instellingen niet. Stem TLS en poort af met je brokerbeheerder.
 
 Meer informatie in [Privacy](https://github.com/rtvisser88/hw_humtemp/blob/main/PRIVACY.md) en [Veilig melden](https://github.com/rtvisser88/hw_humtemp/blob/main/SECURITY.md).
+
+## Klimaat en ruimte instellen
+
+Na de update werken de bestaande opties en grafieken direct. De app rekent met opgeslagen meetpunten, ook van vóór deze update. Ontbrekende metingen worden niet aangevuld. Home Assistant begint de historie van nieuwe MQTT-entiteiten bij het eerste ontvangen bericht.
+
+1. Open **Overzicht** en kies vandaag of gisteren. Veeg over de grafiek voor het tijdstip en de bijbehorende vochtcomfortklasse. De klasse gebruikt uitsluitend relatieve luchtvochtigheid. Onder 30% is zeer droog, boven 70% zeer vochtig. Standaard geldt 40 t/m 60% als comfortabel. Daartussen staat droog of vochtig. Dit is een indicatie.
+2. **Klimaat** toont absolute luchtvochtigheid en dauwpunt. De app berekent de verzadigingsdampdruk met de Magnus-formule boven vloeibaar water tussen −45 en 60 °C. Hiervoor moeten beide metingen op hetzelfde tijdstip beschikbaar zijn. Bij 0% is het dauwpunt onbekend.
+3. **Trends** toont de verandering per uur via lineaire regressie op maximaal 60 minuten. De app vereist per reeks minimaal drie punten over minstens 30 minuten. Na een gat groter dan 15 minuten begint de reeks opnieuw. Een verandering van 50 naar 53% is +3 procentpunt (pp).
+4. **Ruimte** verschijnt zodra minstens één meter een luchtvolume of doel heeft. Open **Configuratie → Ruimtes** en voeg voor die meter een regel toe. De volledige meter-ID vind je met de instructies in stap 2 van de installatie. Je kunt ook in de YAML-weergave uitsluitend het onderdeel `rooms` aanpassen. Bewaar alle andere opties. Gebruik een punt als decimaalteken in YAML.
+
+```yaml
+rooms:
+  - device_id: "a1b2c3d4e5f6"
+    volume_m3: 22.75
+    target_pct: 55
+    comfort_min: 40
+    comfort_max: 60
+```
+
+5. Vervang de voorbeeld-ID. Gebruik per meter één regel met unieke ID. Alle overige velden in een regel mogen weg. Sla op en herstart. Laat de lijst leeg als je geen ruimteberekeningen of eigen comfortgrenzen wilt. Er is geen extra meter-ID nodig voor de automatische basisfuncties.
+6. Bereken het luchtvolume uit lengte × breedte × hoogte in meters (0,01 t/m 100.000 m³). Alleen het volume geeft de totale massa waterdamp in gram. Alleen het doel (1 t/m 100%) geeft de afwijking in procentpunten. Samen leveren ze ook het theoretisch te verwijderen vocht. Comfortgrenzen mogen tussen 30 en 70% liggen met de ondergrens onder de bovengrens.
+7. Bij 19,9 °C en 66% geeft dit voorbeeld 11,3 g/m³, een dauwpunt van 13,4 °C en ongeveer 42,9 ml boven het doel. De schatting geldt alleen voor de lucht bij gelijkblijvende temperatuur. Vocht uit materialen en ventilatie is buiten beschouwing gelaten. Aanpassingen aan ruimte of doel veranderen ook de berekende historie in de app.
+
+Dagen tonen afzonderlijke metingen. Bij 7, 30 en 365 dagen berekent de app eerst per meetpunt en daarna het gemiddelde per kalenderdag. De vochtcomfortklasse hoort dan bij de gemiddelde relatieve luchtvochtigheid. Tik op een dag en op **24 u** om in te zoomen. **CSV** behoudt de oorspronkelijke drie kolommen. **CSV uitgebreid** voegt berekeningen en de vochtcomfortklasse toe per meettijd. Ontbrekende waarden blijven leeg.
+
+Bij actieve MQTT-publicatie komen negen entiteiten bij de drie bestaande. Met ruimte-instellingen zijn er maximaal vijftien per meter. De nieuwe waarden worden op `<basistopic>/climate` verzonden. Controleer bij eigen brokerrechten ook het discovery-prefix. Laatste meetmoment, ouderdom in minuten en meetstatus worden bij uitlezen vernieuwd. De ouderdom is een momentopname. Na de ingestelde maximale leeftijd toont de app bij een bekende vorige meting de status Verouderd. Bij uitval van de app of broker kunnen sensoren onbeschikbaar worden.
 
 ## Lokaal archief en CSV
 
@@ -28,7 +54,7 @@ De app bouwt het archief op vanaf de nog beschikbare lokale gegevens. Eerder gew
 2. Voeg voor elke meter beide daggrafieken toe aan hetzelfde woningoverzicht. Stop eventuele andere bridges die dezelfde meters publiceren. De app kan alle volledige grafiekparen op dit overzicht uitlezen, ook later toegevoegde meters.
 3. Zet **Alle meters** aan, sla op en herstart. Laat een bestaande **Meter-ID** of overstapcode staan. Die wijst de hoofdmeter aan. Zonder ID kiest de app de enige eerder opgeslagen meter, of bij een nieuwe installatie de eerste ID in alfabetische volgorde. De app onthoudt die keuze. Vul bij twijfel vooraf de ID van de oorspronkelijke meter in.
 4. Alleen de hoofdmeter gebruikt de ingestelde naam, het aangepaste basistopic, de historie-ID en eventuele overstapcode. Andere meters heten *Klimaat* met de laatste zes tekens van hun ID. Je kunt ze in Home Assistant hernoemen. Bij een eigen broker moet de gebruiker ook op `climate_bridge_<meter-id>/#` kunnen schrijven.
-5. Controleer per meter de logregels en de drie sensoren uit stap 5. Kopieer de kaart onder de juiste meter in de webinterface. Een volledige scan duurt langer naarmate er meer grafieken zijn. De pauze begint na de ronde.
+5. Controleer per meter de logregels en de drie oorspronkelijke sensoren uit stap 5. Kopieer de kaart onder de juiste meter in de webinterface. Een volledige scan duurt langer naarmate er meer grafieken zijn. De pauze begint na de ronde.
 
 Ontbreekt een meter? Bekijk of beide daggrafieken zichtbaar zijn. Zie je alleen daghistorie? Controleer of beide grafieken een recent punt met **dezelfde meettijd** hebben. Een ontbrekend meetpaar blokkeert de andere meters niet. Als je een meter verwijdert uit het overzicht, kunnen oude MQTT-entiteiten en historie zichtbaar blijven.
 
