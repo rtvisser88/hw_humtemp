@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.4
+# Climate Bridge 0.3.5
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,11 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.5
+
+- De weekgrafiek toont afzonderlijke vijfminutenmetingen met datum en tijd. De weergaven voor 30 en 365 dagen houden daggemiddelden.
+- Climate Bridge vult op de achtergrond ontbrekende meetpunten aan voor de laatste 30 dagen, eerst de afgelopen week. De voortgang is te zien bij de meerdaagse grafieken. De bestaande MQTT-instellingen blijven gelijk.
 
 ## Nieuw in 0.3.1
 

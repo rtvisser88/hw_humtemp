@@ -50,7 +50,7 @@ class ArchiveTests(unittest.TestCase):
     def test_merge_and_daily_mean(self):
         self.m.archive.write({"partial": {"humidity": {self.stamp: 62}}})
         self.m.archive.write({"partial": {"temperature": {str(int(self.stamp)-300000): 20.1}}})
-        for n in (7, 30, 365):
+        for n in (30, 365):
             req = self.call(f"end={self.end}&period={n}")
             payload = json.loads(req.wfile.write.call_args.args[0])
             self.assertEqual(payload["meters"][0]["rows"], [[n-1, 20, 62]])
@@ -100,7 +100,10 @@ class ArchiveTests(unittest.TestCase):
             page.locator(".calendar summary").tap()
             page.locator("#period").select_option("7")
             page.wait_for_function("count===7", timeout=5000)
-            self.assertEqual(page.locator("time").all_text_contents(), ["15-01-2026"]*2)
+            self.assertEqual(page.locator("time").all_text_contents(), ["15-01 · 23:55"]*2)
+            self.assertIn("1 van 7 dagen", page.locator("article").inner_text())
+            page.locator("canvas").first.press("ArrowLeft")
+            self.assertEqual(page.locator("time").first.inner_text(),"15-01 · 23:50")
             self.assertIn("period=7", page.locator(".export").get_attribute("href"))
             self.assertTrue(page.evaluate("document.body.scrollWidth <= innerWidth"))
             page.get_by_label("Hele dag").tap()

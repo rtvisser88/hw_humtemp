@@ -1,4 +1,6 @@
-# Climate Bridge 0.3.4
+# Climate Bridge 0.3.5
+
+- Bij ophalen zie je het percentage afgehandelde taken (grafieken en verwerking per meter). Bij de historie zie je apart het percentage gecontroleerde dagen van de laatste 30 dagen. Ook na controle kunnen brongegevens ontbreken.
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Met MQTT krijgt elke meter naast temperatuur, vochtigheid en daghistorie ook berekende waarden en meetstatus.
 
@@ -45,7 +47,7 @@ rooms:
 6. Bereken het luchtvolume uit lengte × breedte × hoogte in meters (0,01 t/m 100.000 m³). Alleen het volume geeft de totale massa waterdamp in gram. Alleen het doel (1 t/m 100%) geeft de afwijking in procentpunten. Samen leveren ze ook het theoretisch te verwijderen vocht. Comfortgrenzen mogen tussen 30 en 70% liggen met de ondergrens onder de bovengrens.
 7. Bij 19,9 °C en 66% geeft dit voorbeeld 11,3 g/m³, een dauwpunt van 13,4 °C en ongeveer 42,9 ml boven het doel. De schatting geldt alleen voor de lucht bij gelijkblijvende temperatuur. Vocht uit materialen en ventilatie is buiten beschouwing gelaten. Aanpassingen aan ruimte of doel veranderen ook de berekende historie in de app.
 
-Dagen tonen afzonderlijke metingen. Bij 7, 30 en 365 dagen berekent de app eerst per meetpunt en daarna het gemiddelde per kalenderdag. De vochtcomfortklasse hoort dan bij de gemiddelde relatieve luchtvochtigheid. Tik op een dag en op **24 u** om in te zoomen. **CSV** behoudt de oorspronkelijke drie kolommen. **CSV uitgebreid** voegt berekeningen en de vochtcomfortklasse toe per meettijd. Ontbrekende waarden blijven leeg.
+Bij 1 en 7 dagen zie je afzonderlijke metingen. Bij 30 en 365 dagen berekent de app eerst per meetpunt en daarna het gemiddelde per kalenderdag. De vochtcomfortklasse hoort dan bij de gemiddelde relatieve luchtvochtigheid. Tik op een dag en op **24 u** om in te zoomen. **CSV** behoudt de oorspronkelijke drie kolommen. **CSV uitgebreid** voegt berekeningen en de vochtcomfortklasse toe per meettijd. Ontbrekende waarden blijven leeg.
 
 Bij actieve MQTT-publicatie komen negen entiteiten bij de drie bestaande. Met ruimte-instellingen zijn er maximaal vijftien per meter. De nieuwe waarden worden op `<basistopic>/climate` verzonden. Controleer bij eigen brokerrechten ook het discovery-prefix. Laatste meetmoment, ouderdom in minuten en meetstatus worden bij uitlezen vernieuwd. De ouderdom is een momentopname. Na de ingestelde maximale leeftijd toont de app bij een bekende vorige meting de status Verouderd. Bij uitval van de app of broker kunnen sensoren onbeschikbaar worden.
 
@@ -53,11 +55,17 @@ Bij actieve MQTT-publicatie komen negen entiteiten bij de drie bestaande. Met ru
 
 Maak voor de update een Home Assistant-back-up inclusief Climate Bridge. Werk de bestaande GitHub-app bij. Je instellingen en MQTT-entiteiten blijven behouden. Zodra de app een meter opent, importeert ze de nog aanwezige metingen uit versie 0.1.9. Herstarten levert geen dubbele meetpunten op.
 
-Kies in de webinterface **Einddatum** en **Periode**. De einddatum telt mee. Bij **1 dag** zie je alle gevonden metingen. Bij **7, 30 of 365 dagen** toont elke stip het gemiddelde van de beschikbare metingen van die dag. Een gedeeltelijke dag telt ook mee. De statistieken onder de grafiek gaan dan over de daggemiddelden. Veeg naar een datum en tik op **24 u** om in te zoomen op die dag. Kies **Vandaag** om terug te gaan.
+Kies in de webinterface **Einddatum** en **Periode**. De einddatum telt mee. Bij **1 dag** en **7 dagen** zie je de gevonden vijfminutenmetingen. Bij **30 of 365 dagen** toont elke stip het gemiddelde van de beschikbare metingen van die dag. Een gedeeltelijke dag telt ook mee. De statistieken onder de grafiek gaan dan over de daggemiddelden. Veeg naar een datum en tik op **24 u** om in te zoomen op die dag. Kies **Vandaag** om terug te gaan.
 
 Tik bij een meter op **CSV ↓** voor de afzonderlijke metingen in de gekozen periode. Het bestand gebruikt UTF-8, puntkomma’s, decimale komma’s en tijdstippen met tijdzone-offset. Ontbrekende waarden blijven leeg. De export bevat de hele gekozen periode, ook als je hebt ingezoomd.
 
-De app bouwt het archief op vanaf de nog beschikbare lokale gegevens. Eerder gewiste dagen worden niet teruggehaald. De database per meter in `/data/climate-cache/<meter-id>/klimaat.sqlite3` blijft groeien. Er is geen automatische verwijdering na 365 dagen. Bewaar regelmatig een back-up inclusief appgegevens. Verwijdering van de app kan ook het archief wissen. De MQTT-sensor Daghistorie blijft beperkt tot gisteren en vandaag.
+Na een geslaagde uitlezing gebruikt de app de tijd tussen synchronisaties om de laatste 30 kalenderdagen inclusief vandaag aan te vullen. Vandaag en gisteren komen uit de reguliere uitlezing. Eerst volgen de vijf overige dagen van de week en direct daarna de 23 dagen ervoor. De app gebruikt een extra browsertabblad met de bestaande sessie. De verversknop geeft de actuele metingen voorrang. De archiefscan gaat daarna verder.
+
+Kies **7 dagen** om het aantal dagen met metingen en de voortgang te zien. Een dag met enkele punten telt ook mee. De aanvraag kan meerdere synchronisatierondes duren. Ontbrekende metingen blijven leeg. De app slaat alleen herkende datums op, vult temperatuur en luchtvochtigheid apart aan en overschrijft daarbij geen bestaande waarden. Bij ontbrekende dagen of onvolledige grafieken probeert de app het op een volgende dag opnieuw. Na drie navigatie- of sessiefouten pauzeert de archiefscan tot de volgende dag. Controleer het logboek op *Archiefscan* of *Archief aanvullen onderbroken*.
+
+Oudere periodes buiten deze 30 dagen gebruiken alleen het lokale archief. De app kan alleen gegevens overnemen die zichtbaar zijn in HomeWizard Energy Web. Verwijderde lokale metingen binnen de 30 dagen kunnen daardoor opnieuw verschijnen als de bron ze nog toont.
+
+De database per meter in `/data/climate-cache/<meter-id>/klimaat.sqlite3` blijft groeien. Er is geen automatische verwijdering na 365 dagen. Bewaar regelmatig een back-up inclusief appgegevens. Verwijdering van de app kan ook het archief wissen. De MQTT-sensor Daghistorie blijft beperkt tot gisteren en vandaag.
 
 ## Meerdere meters en update vanaf 0.1.7
 

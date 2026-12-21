@@ -199,7 +199,7 @@ class Integration(unittest.TestCase):
         start=self.m.archive.bounds(day,1)[0]
         self.m.archive.write({"d":{"temperature":{start:10,start+300000:30},
                                    "humidity":{start:60,start+300000:60}}})
-        for n in (7,30,365):
+        for n in (30,365):
             row=self.m.archive.derived(day,n,ROOM)[0]
             self.assertEqual(row[0],n-1)
             expected=sum(c.instant(t,60,ROOM)[0] for t in (10,30))/2

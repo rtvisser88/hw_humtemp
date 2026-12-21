@@ -60,11 +60,13 @@ def warn_transport(options):
         print("Let op, MQTT zonder TLS. Gebruik TLS op een extern netwerk.")
 
 
-def login(page, cfg):
+def login(page, cfg, *, existing_only=False):
     page.goto(URL, wait_until="domcontentloaded")
     page.locator('input[type=password]:visible, #homeSelect:visible').first.wait_for()
     password = page.locator('input[type=password]:visible').first
     if password.is_visible():
+        if existing_only:
+            raise LoginError
         check_login_origin(page)
         page.locator('input[type=email]:visible, input[type=text]:visible, input:not([type]):visible').first.fill(cfg["hw_user"])
         check_login_origin(page)
@@ -130,20 +132,20 @@ def parse_profile(code):
     except (ValueError,TypeError,KeyError,IndexError):
         raise ValueError("Ongeldige overstapcode. Kopieer de volledige code uit de lokale app.") from None
 
-def navigate(page, terug=False):
+def navigate(page, terug=False, *, older=False):
     for frame in page.frames:
         if frame!=page.main_frame and (not frame.url.startswith("https://hwenergy.app/") or "thermohygrometer_" in frame.url):
             continue
         try:
-            status=frame.evaluate(r"""terug=>{
+            status=frame.evaluate(r"""([terug,older])=>{
               const van=terug?/^(gisteren|yesterday)$/i:/^(vandaag|today)$/i;
               const naar=terug?/^(vandaag|today)$/i:/^(gisteren|yesterday)$/i;
               const hint=terug?/^(volgende dag|next day|nextday|daynext)$/i:/^(vorige dag|previous day|previousday|prevday|dayprevious)$/i;
               const all=[...document.querySelectorAll('body *')].filter(e=>e.getClientRects().length && !e.closest('canvas,#chartjs-tooltip,form,option'));
               const click=e=>{e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));return 'clicked'};
               const labels=re=>all.filter(e=>re.test(e.textContent.trim()) && ![...e.children].some(c=>re.test(c.textContent.trim())));
-              const anchors=labels(van);
-              if(!anchors.length && labels(naar).length)return 'ready';
+              const anchors=labels(older?/^(?:yesterday|gisteren|(?:[a-z]{2,10}[.,]?\s+)?(?:\d{1,2}\s+[a-z]{3,10}\.?|[a-z]{3,10}\.?\s+\d{1,2})(?:,?\s+\d{4})?|\d{1,4}[-/]\d\d[-/]\d{2,4})$/iu:van);
+              if(!older && !anchors.length && labels(naar).length)return 'ready';
               const explicit=all.filter(e=>[e.id,e.title,e.getAttribute('aria-label'),e.getAttribute('alt')].some(s=>s && hint.test(s)));
               if(explicit.length===1)return click(explicit[0]);
               for(const a of anchors){
@@ -166,7 +168,7 @@ def navigate(page, terug=False):
                 }
               }
               return 'missing';
-            }""",terug)
+            }""",[terug,older])
             if status in ('clicked','ready'):
                 page.wait_for_timeout(2000)
                 return True
@@ -187,12 +189,47 @@ def best_pair(temp,vocht,nu,oud=None):
 
 
 
+# Relative labels only apply to the live two-day reader. Earlier days
+# need their own explicit date on each tooltip, even after a successful click.
+MONTHS = ("jan januari january", "feb februari february", "mrt maart mar march",
+          "apr april", "mei may", "jun juni june", "jul juli july", "aug augustus august",
+          "sep sept september", "okt oktober oct october", "nov november", "dec december")
+WEEKDAYS = ("ma maandag mon monday", "di dinsdag tue tues tuesday", "wo woensdag wed wednesday",
+            "do donderdag thu thur thurs thursday", "vr vrijdag fri friday",
+            "za zaterdag sat saturday", "zo zondag sun sunday")
+
+
+def dated_label(label, day):
+    words = label.lower().replace(",", " ").replace(".", " ").split()
+    if not words:
+        return False
+    if words[0] in WEEKDAYS[day.weekday()].split():
+        words.pop(0)
+    if len(words) == 1:
+        return words[0] in (day.isoformat(), day.strftime("%d-%m-%Y"), day.strftime("%d/%m/%Y"))
+    if len(words) == 3 and words[-1] == str(day.year):
+        words.pop()
+    if len(words) != 2:
+        return False
+    a,b = words
+    months = MONTHS[day.month-1].split()
+    numbers = (str(day.day),day.strftime("%d"))
+    return (a in numbers and b in months) or (a in months and b in numbers)
+
+
+def matches_day(label, day, yesterday, today):
+    if yesterday is None:
+        return day < today-timedelta(days=1) and dated_label(label, day)
+    return (day == today-timedelta(days=int(yesterday)) and
+            label.lower() in (("yesterday","gisteren") if yesterday else ("today","vandaag")))
+
+
 def parse_points(teksten,soort,dag,gisteren,nu):
     punten={}
     unit=r"°\s*C?" if soort=="temperature" else "%"
     for s in teksten:
-        m=re.fullmatch(r"(Today|Vandaag|Yesterday|Gisteren)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
-        if not m or (m[1].lower() in ("yesterday","gisteren"))!=gisteren:
+        m=re.fullmatch(r"([\s\S]{1,60}?)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
+        if not m or not matches_day(m[1].strip(),dag,gisteren,nu.date()):
             continue
         if int(m[2])>=24 or int(m[3])>=60:
             continue
@@ -210,6 +247,7 @@ class SyncState:
     def __init__(self):
         self.lock = Lock()
         self.wake = Event()
+        self.done = self.total = 0
         self.phase = "starting"
         self.failures = 0
         self.manual_after = 0
@@ -231,6 +269,7 @@ class SyncState:
         with self.lock:
             manual = self.wake.is_set()
             self.wake.clear()
+            self.done = self.total = 0
             self.phase = "connecting"
             return manual
 
@@ -247,9 +286,24 @@ class SyncState:
                               else "waiting")
             return 30 if self.phase == "retry" else INTERVAL
 
+    def plan(self, total):
+        with self.lock:
+            self.done, self.total = 0, total
+
+    def advance(self):
+        with self.lock:
+            self.done += 1
+
     def snapshot(self):
         with self.lock:
-            return dict(phase=self.phase, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
+            percent = None
+            if self.phase == "ready":
+                percent = 100
+            elif self.phase in ("connecting", "queued"):
+                percent = 0
+            elif self.phase in ("reading", "history", "saving"):
+                percent = min(99, 100*self.done//max(1,self.total))
+            return dict(phase=self.phase, percent=percent, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
 
 
 sync = SyncState()
@@ -270,6 +324,7 @@ class Meter:
         self.legacy = legacy if legacy.get('id') == key else {}
         options = cfg if primary else {}
         self.base = options.get('mqtt_base') or self.legacy.get('base') or 'climate_bridge_' + key
+        self.backfill = ''
         self.primary = primary
         self.name = cfg["device_name"] if primary else "Klimaat " + key[-6:]
         self.device = dict(identifiers=[self.base], name=self.name,
@@ -396,7 +451,7 @@ class Meter:
             if not tip.count():
                 continue
             s=tip.evaluate("""e=>Number(getComputedStyle(e).opacity)>.9 && e.getClientRects().length ? e.innerText : ''""")
-            m=re.fullmatch(r"(Today|Vandaag|Yesterday|Gisteren)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
+            m=re.fullmatch(r"([\s\S]{1,60}?)\s+(\d{1,2}):(\d\d)\s+([-+]?\d+(?:[.,]\d+)?)\s*"+unit,s.strip(),re.I)
             if not m or (m[1].lower() in ("yesterday","gisteren")) != gisteren:
                 continue
             tijd=nu.replace(year=dag.year,month=dag.month,day=dag.day,hour=int(m[2]),minute=int(m[3]),second=0,microsecond=0)
@@ -404,6 +459,30 @@ class Meter:
             if (-50<=v<=80 if soort=="temperature" else 0<=v<=100):
                 punten[tijd]=v
         return punten
+
+    def read_archive(self, page, kind, day, deadline):
+        """Short chunks let a manual or scheduled read interrupt a long scan."""
+        frame=page.frame_locator(f'iframe[src*="thermohygrometer_{self.key}_{kind}.html"]')
+        chart=frame.locator("canvas#chart")
+        chart.scroll_into_view_if_needed(timeout=6000)
+        points = {}
+        for start in range(0,900,45):
+            if sync.wake.is_set() or time.monotonic()>=deadline:
+                raise InterruptedError
+            labels=chart.evaluate("""async (c,start)=>{
+              const r=c.getBoundingClientRect(),data=new Set();
+              for(let i=start;i<start+45;i++){
+                c.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,view:window,
+                  clientX:r.left+(i+.5)*r.width/900,clientY:r.top+r.height/2}));
+                await new Promise(resolve=>setTimeout(resolve,29));
+                const t=document.querySelector('#chartjs-tooltip');
+                if(t && Number(getComputedStyle(t).opacity)>0 && t.getClientRects().length)data.add(t.innerText.trim());
+              }
+              c.dispatchEvent(new MouseEvent('mouseout',{bubbles:true,view:window}));
+              return Array.from(data);
+            }""",start)
+            points.update(parse_points(labels,kind,day,None,datetime.now(TZ)))
+        return points
 
     def read_day(self,page,soort,dag,gisteren):
         frame=page.frame_locator(f'iframe[src*="thermohygrometer_{self.key}_{soort}.html"]')
@@ -529,6 +608,7 @@ class Meter:
             except Exception as exc:
                 self.log(day, kind, type(exc).__name__)
             self.scan_day(page, kind, day, yesterday, target)
+            sync.advance()
 
     def needs_history(self, day):
         yesterday = day - timedelta(days=1)
@@ -632,6 +712,14 @@ def refresh(page, known, primary, manual=False):
     points = {m: ({}, {}) for m in selected}
     pending = []
     for m in selected:
+        try:
+            if m.needs_history(day):
+                pending.append(m)
+        except OSError as exc:
+            m.log('Historie', type(exc).__name__)
+    # One task per graph and one report per meter.
+    sync.plan(3*len(selected) + 2*len(pending))
+    for m in selected:
         if local_date() != day:
             return primary
         m.outcome = "failed"
@@ -639,11 +727,6 @@ def refresh(page, known, primary, manual=False):
             for kind in m.kinds:
                 m.scans.pop((day, False, kind), None)
         m.collect(page, day, False, points[m])
-        try:
-            if m.needs_history(day):
-                pending.append(m)
-        except OSError as exc:
-            m.log('Historie', type(exc).__name__)
     if pending and local_date() == day:
         sync.phase = "history"
         try:
@@ -666,7 +749,97 @@ def refresh(page, known, primary, manual=False):
     if local_date() == day:
         for m in selected:
             m.report(points[m], day)
+            sync.advance()
     return primary
+
+
+class Backfill:
+    """One history tab in the signed-in context. Only runs in the reader's idle time."""
+    def __init__(self):
+        self.page = None
+        self.signature = None
+        self.offset = 2
+        self.position = 0
+        self.gaps = set()
+        self.scanned = set()
+        self.failures = 0
+
+    def close(self):
+        page, self.page = self.page, None
+        self.position = 0
+        if page is not None:
+            try:
+                page.close()
+            except Exception:
+                pass
+
+    def step(self, main, meters, today, deadline):
+        day = today - timedelta(days=self.offset)
+        work = [(m,k) for m in meters for k in m.archive.missing(day) if (m,k) not in self.scanned]
+        if work and self.page is None:
+            self.page = main.context.new_page()
+            self.page.set_default_timeout(10000)
+            login(self.page, cfg, existing_only=True)
+        while work and self.position < self.offset:
+            if sync.wake.is_set() or time.monotonic() >= deadline:
+                return
+            check_login_origin(self.page)
+            if not navigate(self.page, older=self.position>0):
+                raise ValueError("Dagknop niet gevonden")
+            self.position += 1
+        for meter, kind in work:
+            check_login_origin(self.page)
+            if sync.wake.is_set() or time.monotonic()+3 >= deadline or local_date()!=today:
+                return
+            try:
+                points = meter.read_archive(self.page,kind,day,deadline)
+                if local_date()!=today:
+                    return
+                if points:
+                    values = {int(t.timestamp()*1000):v for t,v in points.items() if t.date()==day}
+                    meter.archive.write({str(day):{kind:values}},fill_only=True)
+                meter.log("Archiefscan",day,kind,len(points))
+            except InterruptedError:
+                return
+            except Exception as exc:
+                meter.log("Archiefscan",day,kind,type(exc).__name__)
+            self.scanned.add((meter,kind))
+        self.scanned.clear()
+        for meter in meters:
+            if meter.archive.missing(day):
+                self.gaps.add(meter)
+        self.offset += 1
+
+    def run(self, main, meters, seconds):
+        today = local_date()
+        signature = (today, tuple(meters))
+        if self.signature != signature:
+            self.close()
+            self.signature = signature
+            self.offset = 2
+            self.failures = 0
+            self.gaps.clear()
+            self.scanned.clear()
+        if self.offset >= 30 or self.failures >= 3:
+            return
+        deadline = time.monotonic()+seconds
+        try:
+            while self.offset < 30 and local_date()==today and not sync.wake.is_set() and time.monotonic()+3<deadline:
+                day = today-timedelta(days=self.offset)
+                for m in meters:
+                    m.backfill = f"Historie aanvullen · {100*self.offset//30}% · {day:%d-%m} · dag {self.offset+1} van 30"
+                self.step(main,meters,today,deadline)
+            self.failures = 0
+            if self.offset >= 30:
+                self.close()
+                for m in meters:
+                    m.backfill = "Historie gecontroleerd · 100% · niet alle meetpunten beschikbaar" if m in self.gaps else "Historie gecontroleerd · 100%"
+        except Exception as exc:
+            self.close()
+            self.failures += 1
+            print("Archief aanvullen onderbroken",type(exc).__name__)
+            for m in meters:
+                m.backfill = "Historie gepauzeerd · nieuwe poging " + ("morgen" if self.failures>=3 else "na synchronisatie")
 
 
 def chart_data(meters):
@@ -705,7 +878,7 @@ def chart_data(meters):
         stamps = [s for s,p in raw.items() if all(k in p for k in FIELDS)]
         last = datetime.fromtimestamp(max(stamps)/1000, TZ) if stamps else None
         age = int(datetime.now(TZ).timestamp()-last.timestamp()) if last else None
-        result.append(dict(last=last.strftime("%d-%m %H:%M") if last else None,
+        result.append(dict(backfill=meter.backfill, last=last.strftime("%d-%m %H:%M") if last else None,
                            synced=meter.synced_at.strftime("%d-%m %H:%M") if meter.synced_at else None,
                            outcome=meter.outcome, stale=age is not None and age >= cfg["max_age_minutes"]*60,
                            label=meter.name+' · '+meter.key[-6:], series=series,
@@ -874,7 +1047,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.4')
+    print('Climate Bridge 0.3.5')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
@@ -887,6 +1060,7 @@ def main():
                                    env={k: os.environ[k] for k in ("PATH","HOME","LANG","TZ","TMPDIR") if k in os.environ})
         page=browser.new_page(timezone_id=cfg['timezone'],locale='en-GB',viewport={'width':1363,'height':940})
         page.set_default_timeout(20000)
+        backfill = Backfill()
         while True:
             manual = sync.begin()
             completed = ()
@@ -905,7 +1079,12 @@ def main():
                 print('Cyclus mislukt',type(exc).__name__)
                 if not browser.is_connected():
                     raise SystemExit(1)
-            sync.wake.wait(sync.finish(completed))
+            delay = sync.finish(completed)
+            if completed and sync.phase in ("ready","waiting","partial"):
+                deadline = time.monotonic()+delay
+                backfill.run(page, completed, delay)
+                delay = max(0,deadline-time.monotonic())
+            sync.wake.wait(delay)
 
 if __name__=='__main__':
     try:

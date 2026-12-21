@@ -26,7 +26,7 @@ class Archive:
                 raise sqlite3.DatabaseError("Archiefcontrole mislukt")
         self.checked = True
 
-    def write(self, history):
+    def write(self, history, *, fill_only=False):
         self.check()
         rows = {}
         for day in history.values():
@@ -43,13 +43,27 @@ class Archive:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS samples (
                 stamp INTEGER PRIMARY KEY, temperature REAL, humidity REAL)""")
-            db.executemany("""INSERT INTO samples VALUES (?, ?, ?)
+            # Historical imports may supply a missing channel, never replace a reading.
+            first, second = ("samples","excluded") if fill_only else ("excluded","samples")
+            db.executemany(f"""INSERT INTO samples VALUES (?, ?, ?)
                 ON CONFLICT(stamp) DO UPDATE SET
-                    temperature=coalesce(excluded.temperature, samples.temperature),
-                    humidity=coalesce(excluded.humidity, samples.humidity)
+                    temperature=coalesce({first}.temperature, {second}.temperature),
+                    humidity=coalesce({first}.humidity, {second}.humidity)
                 WHERE (excluded.temperature IS NOT NULL AND excluded.temperature IS NOT samples.temperature)
                    OR (excluded.humidity IS NOT NULL AND excluded.humidity IS NOT samples.humidity)""",
                 ((stamp, *pair) for stamp, pair in rows.items()))
+
+    def missing(self, day):
+        self.check()
+        lo, hi = self.bounds(day, 1)
+        with closing(sqlite3.connect(self.path)) as db:
+            counts = db.execute("""SELECT count(temperature), count(humidity) FROM samples
+                WHERE stamp>=? AND stamp<? AND stamp%300000=0""",(lo,hi)).fetchone()
+        return [k for k,n in zip(("temperature","humidity"),counts) if n < (hi-lo)//300000]
+
+    def position(self, stamp, end, period):
+        moment = datetime.fromtimestamp(stamp/1000, self.zone)
+        return (period-1-(end-moment.date()).days)*1440 + moment.hour*60 + moment.minute
 
     def bounds(self, end, period):
         if period not in PERIODS:
@@ -63,9 +77,8 @@ class Archive:
         self.check()
         bounds = self.bounds(end, period)
         with closing(sqlite3.connect(self.path)) as db:
-            if period == 1:
-                return [[datetime.fromtimestamp(t/1000, self.zone).hour*60 +
-                         datetime.fromtimestamp(t/1000, self.zone).minute, temp, hum]
+            if period in (1, 7):
+                return [[self.position(t,end,period), temp, hum]
                         for t, temp, hum in db.execute(
                             "SELECT * FROM samples WHERE stamp>=? AND stamp<? ORDER BY stamp", bounds)]
             # Convert each local midnight independently for DST. Only aggregates leave SQLite.
@@ -118,8 +131,8 @@ class Archive:
                                     ["" if v is None else str(v).replace(".", ",") for v in cells] +
                                     ["" if h is None else climate.BANDS[values[8]]])
                     continue
-                if period == 1:
-                    groups[when.hour*60+when.minute] = climate.rounded(values)
+                if period in (1, 7):
+                    groups[self.position(stamp,end,period)] = climate.rounded(values)
                     continue
                 index = period-1-(end-when.date()).days
                 if index not in groups:
@@ -132,7 +145,7 @@ class Archive:
             return buf.getvalue().encode("utf-8-sig")
         result = []
         for i, cells in sorted(groups.items()):
-            if period != 1:
+            if period not in (1, 7):
                 cells = [s/n if n else None for s,n in cells]
                 cells[-1] = climate.comfort(cells[-1], room)
             result.append([i, *climate.rounded(cells)])

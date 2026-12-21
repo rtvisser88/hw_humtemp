@@ -124,6 +124,8 @@ class Local(unittest.TestCase):
 
     def test_yesterday_full_day_both_channels(self):
         day = datetime(2024,1,16).date()
+        clock = self.enterContext(patch.object(b, "datetime", wraps=datetime))
+        clock.now.return_value = datetime(2024,1,17,12,tzinfo=b.TZ)
         page = Mock()
         chart = page.frame_locator.return_value.locator.return_value
         for kind, label, value in (("temperature","19,9°",19.9),("humidity","66%",66)):

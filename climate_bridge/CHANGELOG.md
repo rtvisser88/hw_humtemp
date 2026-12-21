@@ -1,3 +1,9 @@
+# 0.3.5
+
+- Bij ophalen zie je het percentage afgehandelde taken (grafieken en verwerking per meter). Bij de historie zie je apart het percentage gecontroleerde dagen van de laatste 30 dagen. Ook na controle kunnen brongegevens ontbreken.
+- De weekgrafiek toont afzonderlijke vijfminutenmetingen met datum en tijd. De weergaven voor 30 en 365 dagen houden daggemiddelden.
+- Climate Bridge vult op de achtergrond ontbrekende meetpunten aan voor de laatste 30 dagen, eerst de afgelopen week. De voortgang is te zien bij de meerdaagse grafieken. De bestaande MQTT-instellingen blijven gelijk.
+
 # 0.3.4
 
 - Tik rechtsboven op de ronde pijl om gegevens op te halen. Het tandwiel ernaast opent de installatie-informatie, dashboardkaarten per meter en de eventuele overstapcode.
