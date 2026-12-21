@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.8
+# Climate Bridge 0.3.9
 
 Open **Sync** naast de verversknop. Tijdens het ophalen zie je het percentage afgehandelde taken. De aparte voortgangsbalk voor de laatste 30 dagen telt alleen dagen met zowel temperatuur als luchtvochtigheid. Ook gedeeltelijk gevulde dagen tellen mee. De teller kan onder 100% blijven als de meter later in gebruik is genomen.
 
@@ -59,7 +59,7 @@ Kies in de webinterface **Einddatum** en **Periode**. De einddatum telt mee. Bij
 
 Tik bij een meter op **CSV ↓** voor de afzonderlijke metingen in de gekozen periode. Het bestand gebruikt UTF-8, puntkomma’s, decimale komma’s en tijdstippen met tijdzone-offset. Ontbrekende waarden blijven leeg. De export bevat de hele gekozen periode, ook als je hebt ingezoomd.
 
-Na een geslaagde uitlezing gebruikt de app de tijd tussen synchronisaties om de laatste 30 kalenderdagen inclusief vandaag aan te vullen. Vandaag en gisteren komen uit de reguliere uitlezing. Eerst volgen de vijf overige dagen van de week en direct daarna de 23 dagen ervoor. De app gebruikt een extra browsertabblad met de bestaande sessie. De verversknop geeft de actuele metingen voorrang. De archiefscan gaat daarna verder.
+Na een geslaagde uitlezing vult de app de laatste 30 kalenderdagen inclusief vandaag aan. Vandaag en gisteren komen uit de reguliere uitlezing. Eerst volgen de vijf overige dagen van de week en direct daarna de 23 dagen ervoor. De app gebruikt een extra browsertabblad met de bestaande sessie. Tijdens de archiefscan pauzeren actuele uitlezingen en is **Ophalen** uitgeschakeld. **Sync** blijft de voortgang tonen. Vooral de eerste scan kan lang duren. Zodra de scan klaar is of pauzeert voor een langere herkansing, sluit het archieftabblad. Is het interval verstreken, dan volgt direct één actuele uitlezing.
 
 Kies **7 dagen** om het aantal dagen met metingen te zien. Open **Sync** voor de voortgang. Een dag met enkele punten telt ook mee. De aanvraag kan meerdere synchronisatierondes duren. Ontbrekende metingen blijven leeg. De app slaat alleen herkende datums op, vult temperatuur en luchtvochtigheid apart aan en overschrijft daarbij geen bestaande waarden. Bij ontbrekende dagen of onvolledige grafieken probeert de app het op een volgende dag opnieuw. Na een onderbreking probeert de app het opnieuw na 15 seconden, 45 seconden, 5 minuten en vervolgens om de 15 minuten, zodra er ruimte is tussen de actuele uitlezingen. Bij een aanmeldfout wacht de app minimaal 5 minuten. Sync toont de stap en de vroegste tijd voor de volgende poging. Controleer het logboek op *Archiefscan* of *Archief aanvullen onderbroken*.
 

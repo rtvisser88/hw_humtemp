@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.8
+# Climate Bridge 0.3.9
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,11 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.9
+
+- De historiescan krijgt voorrang. Automatische en handmatige uitlezingen wachten tot de scan klaar is of pauzeert.
+- **Sync** toont de pauze. Tijdens de scan is **Ophalen** uitgeschakeld. De laatst bekende waarden blijven zichtbaar.
 
 ## Nieuw in 0.3.8
 

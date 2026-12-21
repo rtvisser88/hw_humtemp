@@ -129,7 +129,43 @@ class BackfillTests(unittest.TestCase):
             self.assertEqual(self.main.context.new_page.call_count,4)
         self.assertEqual(self.db.series(self.today,7),[])
 
-    def test_manual_wakes_retry(self):
+    def test_archive_owns_reader_beyond_live_interval(self):
+        clock=[100.]
+        b.sync.phase="ready"
+        def read(page,kind,day,deadline):
+            clock[0]+=160
+            self.assertTrue(b.sync.snapshot()["archiving"])
+            self.assertEqual(b.sync.request(),409)
+            self.assertFalse(b.sync.wake.is_set())
+            return {datetime.combine(day,datetime.min.time(),tzinfo=b.TZ):20}
+        with patch.object(b.time,"monotonic",side_effect=lambda:clock[0]),patch.object(
+                b,"login"),patch.object(b,"navigate",return_value=True),patch.object(
+                self.db,"missing",side_effect=lambda day:b.FIELDS if (self.today-day).days<=3 else []),patch.object(
+                self.m,"read_archive",side_effect=read) as scan:
+            self.job.idle(self.main,(self.m,),300)
+        self.assertEqual(scan.call_count,4)
+        self.assertEqual(len(self.db.series(self.today,7)),2)
+        self.assertEqual(self.job.offset,30)
+        self.main.context.new_page.return_value.close.assert_called_once()
+        self.assertFalse(b.sync.snapshot()["archiving"])
+        self.assertEqual(b.sync.request(),202)
+
+    def test_archive_releases_reader_after_error(self):
+        b.sync.phase="ready"
+        with patch.object(self.job,"run",side_effect=RuntimeError),self.assertRaises(RuntimeError):
+            self.job.idle(self.main,(self.m,),300)
+        self.assertFalse(b.sync.snapshot()["archiving"])
+        self.assertEqual(b.sync.request(),202)
+
+    def test_already_queued_refresh_precedes_archive(self):
+        b.sync.phase="ready"
+        self.assertEqual(b.sync.request(),202)
+        with patch.object(self.job,"run") as run:
+            self.job.idle(self.main,(self.m,),300)
+            run.assert_not_called()
+        self.assertTrue(b.sync.begin())
+
+    def test_interrupted_retry_wait(self):
         with patch.object(b.sync.wake,"wait",return_value=True) as wait,patch.object(
                 b,"login"),patch.object(b,"navigate",return_value=False):
             self.job.idle(self.main,(self.m,),300)
