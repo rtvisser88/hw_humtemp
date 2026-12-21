@@ -56,6 +56,7 @@ class DashboardPolicy(unittest.TestCase):
             page.get_by_text("Dashboardkaart",exact=True).tap()
             page.locator("textarea").first.tap()
             self.assertTrue(page.locator("textarea").first.evaluate("t=>t.selectionEnd===t.value.length"))
+            page.locator(".calendar summary").tap()
             page.locator("#period").select_option("30")
             for _ in range(100):
                 if page.evaluate("count") == 30:
