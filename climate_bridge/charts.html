@@ -105,7 +105,7 @@ header{gap:10px}
 <div class="setup">
 <p>Open in Home Assistant het tabblad <b>Documentatie</b> van Climate Bridge voor alle stappen en instellingen.</p>
 @@CARDS@@
-<footer>HomeWizard Energy Web · Climate Bridge 0.3.4</footer>
+<footer>HomeWizard Energy Web · Climate Bridge 0.3.5</footer>
 </div>
 </dialog>
 <script nonce="@@NONCE@@">
@@ -134,10 +134,12 @@ function dateAt(i){
   t.setUTCDate(t.getUTCDate()+i-count+1);
   return t.toISOString().slice(0,10);
 }
-const tick=m=>count===1?clock(m):nl(dateAt(m)).slice(0,5);
-const cursor=m=>count===1?clock(m):nl(dateAt(m));
+const detailed=()=>count===1||count===7;
+const dayIndex=m=>count===7?Math.floor(m/1440):m;
+const tick=m=>count===1?clock(m):nl(dateAt(dayIndex(m))).slice(0,5);
+const cursor=m=>count===1?clock(m):count===7?tick(m)+' · '+clock(m%1440):nl(dateAt(m));
 function reset(){
-  start=0;span=count===1?1440:count-1;
+  start=0;span=count===7?10080:count===1?1440:count-1;
   focusView=null;
   views.forEach(v=>v.minute=null);
 }
@@ -153,9 +155,9 @@ function zoom(width,anchor,ratio){
   render();
 }
 function select(view,minute){
-  if(count===1 && view.latest==null)return;
+  if(detailed() && view.latest==null)return;
   focusView=view;
-  view.minute=count>1?clamp(Math.round(minute),0,count-1):clamp(5*Math.round(minute/5),0,view.latest??1435);
+  view.minute=detailed()?clamp(5*Math.round(minute/5),0,view.latest):clamp(Math.round(minute),0,count-1);
   if(view.minute<start || view.minute>start+span)
     start=clamp(Math.round((view.minute-span/2)/5)*5,0,1440-span);
   render();
@@ -187,8 +189,8 @@ function controls(canvas,view){
   canvas.ontouchend=canvas.ontouchcancel=e=>{if(!e.touches.length)pinch=null};
   canvas.onkeydown=e=>{
     const m=view.minute??view.latest??0;
-    const step=count===1?5:1;
-    const dest={ArrowLeft:m-step,ArrowRight:m+step,Home:0,End:count===1?1435:count-1}[e.key];
+    const step=detailed()?5:1;
+    const dest={ArrowLeft:m-step,ArrowRight:m+step,Home:0,End:detailed()?view.latest:count-1}[e.key];
     if(dest!==undefined){e.preventDefault();select(view,dest)}
   };
 }
@@ -201,7 +203,7 @@ function draw(plot,rows,minute){
   const value=rows.find(r=>r[0]===minute)?.[index];
   box.querySelector('strong').textContent=fmt(value);
   box.querySelector('time').textContent=minute==null?'':cursor(minute);
-  canvas.setAttribute('aria-valuemax',count===1?(rows.at(-1)?.[0]??0):count-1);
+  canvas.setAttribute('aria-valuemax',detailed()?(rows.at(-1)?.[0]??0):count-1);
   canvas.setAttribute('aria-valuenow',minute??0);
   canvas.setAttribute('aria-valuetext',minute==null?'Geen metingen':cursor(minute)+' '+fmt(value));
   const w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio||1;
@@ -234,7 +236,7 @@ function draw(plot,rows,minute){
   }
   const ticks=w<450?(count===7?3:4):6;
   for(let i=0;i<=ticks;i++){
-    const m=Math.round(start+span*i/ticks);
+    const m=count===7?Math.round(6*i/ticks)*1440:Math.round(start+span*i/ticks);
     c.textAlign=i===0?'left':'center';c.fillText(tick(m),x(m),h-9);
   }
   c.save();c.beginPath();c.rect(left-3,0,end-left+6,bottom+4);c.clip();
@@ -244,7 +246,7 @@ function draw(plot,rows,minute){
   let previous=null;
   for(const [m,...pair] of values){
     const v=pair[index-1];
-    if(previous && m-previous[0]===(count===1?5:1))line(x(previous[0]),y(previous[1]),x(m),y(v),color);
+    if(previous && m-previous[0]===(detailed()?5:1))line(x(previous[0]),y(previous[1]),x(m),y(v),color);
     c.beginPath();c.arc(x(m),y(v),1.45,0,Math.PI*2);c.fill();
     previous=[m,v];
   }
@@ -281,7 +283,9 @@ document.querySelectorAll('.plots').forEach(container=>{
   view.warning=document.createElement('p');
   view.warning.className='delayed';
   article.querySelector('.meter-head').append(view.stamps);
-  container.before(view.warning,view.band);
+  view.history=document.createElement('p');
+  view.history.setAttribute('role','status');
+  container.before(view.warning,view.history,view.band);
   container.after(downloads);
 });
 const groups=[
@@ -326,7 +330,7 @@ tabs.forEach((b,i)=>b.onclick=()=>switchGroup(i));
 function render(){
   until.value=last;period.value=String(count);
   document.querySelector('#date').textContent=count===1?
-    nl(last)+' · '+clock(start)+' – '+clock(start+span):nl(dateAt(0))+' – '+nl(last)+' · daggemiddelden';
+    nl(last)+' · '+clock(start)+' – '+clock(start+span):nl(dateAt(0))+' – '+nl(last)+(count===7?' · 5 min':' · daggemiddelden');
   buttons.forEach((b,i)=>{if(i<2)b.setAttribute('aria-pressed',String(count===1 && data.days[i]===last))});
   const width=count>1?1440:span;
   buttons[3].textContent=width%60?Math.floor(width/60)+'u'+String(width%60).padStart(2,'0'):width/60+' u';
@@ -340,14 +344,19 @@ function render(){
     stamps[1].textContent=meter.last||'—';
     v.warning.textContent=meter.outcome==='failed' && !busy()?'Ophalen voor deze meter mislukt.':
       meter.stale?'De laatste meting is verouderd.':meter.outcome==='waiting'?'Wachten op een volledig meetpaar.':'';
+    v.history.textContent=count>1?meter.backfill||'':'';
     const raw=archive?archive[i].rows:data.meters[i].series[day];
     const extra=archive?archive[i].extra:data.meters[i].extra[day];
+    if(count===7){
+      const available=new Set(raw.map(row=>dayIndex(row[0]))).size;
+      v.history.textContent=[available+' van 7 dagen met metingen',meter.backfill].filter(Boolean).join(' · ');
+    }
     const lookup=new Map(extra.map(r=>[r[0],r.slice(1)]));
     const rows=raw.map(r=>[...r,...(lookup.get(r[0])||[])]);
-    if(count===1 && v.minute!=null && (!rows.length || v.minute>rows.at(-1)[0]))v.minute=null;
+    if(detailed() && v.minute!=null && (!rows.length || v.minute>rows.at(-1)[0]))v.minute=null;
     const level=lookup.get(v.minute??raw.at(-1)?.[0])?.[8];
     v.band.dataset.level=String(level);
-    v.band.textContent=(count===1?'Vochtcomfort':'Vochtcomfort bij daggemiddelde')+' · '+(levels[level]??'Geen meting');
+    v.band.textContent=(detailed()?'Vochtcomfort':'Vochtcomfort bij daggemiddelde')+' · '+(levels[level]??'Geen meting');
     v.link.href='?end='+last+'&period='+count+'&csv='+v.key;
     v.full.href=v.link.href+'-all';
     v.latest=rows.at(-1)?.[0];
@@ -363,7 +372,7 @@ function live(i){
 buttons.forEach((b,i)=>b.onclick=()=>{
   if(i<2)return live(i);
   if(i===3){
-    if(count>1)return choose(dateAt(focusView?.minute??count-1),1);
+    if(count>1)return choose(dateAt(focusView?.minute==null?count-1:dayIndex(focusView.minute)),1);
     reset();render();return;
   }
   const anchor=focusView?.minute??views[0]?.latest??720;
@@ -449,6 +458,7 @@ async function refresh(){
     }catch(error){data=before;showSync();render();throw error}
     network.textContent='';attempt=0;
     delay=busy()?5000:data.sync.cooldown?5000:data.sync.phase==='retry'?10000:60000;
+    if(archive && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')))delay=15000;
     if(archive && !busy() && (!data.sync.cooldown || before.sync.phase!==next.sync.phase))
       await choose(last,count,true);
   }catch{
