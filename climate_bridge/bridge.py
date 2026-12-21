@@ -247,6 +247,7 @@ class SyncState:
     def __init__(self):
         self.lock = Lock()
         self.wake = Event()
+        self.done = self.total = 0
         self.phase = "starting"
         self.failures = 0
         self.manual_after = 0
@@ -268,6 +269,7 @@ class SyncState:
         with self.lock:
             manual = self.wake.is_set()
             self.wake.clear()
+            self.done = self.total = 0
             self.phase = "connecting"
             return manual
 
@@ -284,9 +286,24 @@ class SyncState:
                               else "waiting")
             return 30 if self.phase == "retry" else INTERVAL
 
+    def plan(self, total):
+        with self.lock:
+            self.done, self.total = 0, total
+
+    def advance(self):
+        with self.lock:
+            self.done += 1
+
     def snapshot(self):
         with self.lock:
-            return dict(phase=self.phase, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
+            percent = None
+            if self.phase == "ready":
+                percent = 100
+            elif self.phase in ("connecting", "queued"):
+                percent = 0
+            elif self.phase in ("reading", "history", "saving"):
+                percent = min(99, 100*self.done//max(1,self.total))
+            return dict(phase=self.phase, percent=percent, cooldown=max(0, int(self.manual_after-time.monotonic()+0.99)))
 
 
 sync = SyncState()
@@ -591,6 +608,7 @@ class Meter:
             except Exception as exc:
                 self.log(day, kind, type(exc).__name__)
             self.scan_day(page, kind, day, yesterday, target)
+            sync.advance()
 
     def needs_history(self, day):
         yesterday = day - timedelta(days=1)
@@ -694,6 +712,14 @@ def refresh(page, known, primary, manual=False):
     points = {m: ({}, {}) for m in selected}
     pending = []
     for m in selected:
+        try:
+            if m.needs_history(day):
+                pending.append(m)
+        except OSError as exc:
+            m.log('Historie', type(exc).__name__)
+    # One task per graph and one report per meter.
+    sync.plan(3*len(selected) + 2*len(pending))
+    for m in selected:
         if local_date() != day:
             return primary
         m.outcome = "failed"
@@ -701,11 +727,6 @@ def refresh(page, known, primary, manual=False):
             for kind in m.kinds:
                 m.scans.pop((day, False, kind), None)
         m.collect(page, day, False, points[m])
-        try:
-            if m.needs_history(day):
-                pending.append(m)
-        except OSError as exc:
-            m.log('Historie', type(exc).__name__)
     if pending and local_date() == day:
         sync.phase = "history"
         try:
@@ -728,6 +749,7 @@ def refresh(page, known, primary, manual=False):
     if local_date() == day:
         for m in selected:
             m.report(points[m], day)
+            sync.advance()
     return primary
 
 
@@ -805,13 +827,13 @@ class Backfill:
             while self.offset < 30 and local_date()==today and not sync.wake.is_set() and time.monotonic()+3<deadline:
                 day = today-timedelta(days=self.offset)
                 for m in meters:
-                    m.backfill = f"Historie aanvullen · {day:%d-%m} · dag {self.offset+1} van 30"
+                    m.backfill = f"Historie aanvullen · {100*self.offset//30}% · {day:%d-%m} · dag {self.offset+1} van 30"
                 self.step(main,meters,today,deadline)
             self.failures = 0
             if self.offset >= 30:
                 self.close()
                 for m in meters:
-                    m.backfill = "Historie gecontroleerd · niet alle meetpunten beschikbaar" if m in self.gaps else ""
+                    m.backfill = "Historie gecontroleerd · 100% · niet alle meetpunten beschikbaar" if m in self.gaps else "Historie gecontroleerd · 100%"
         except Exception as exc:
             self.close()
             self.failures += 1

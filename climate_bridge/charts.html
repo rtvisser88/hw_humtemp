@@ -418,7 +418,9 @@ const busy=()=>['starting','connecting','queued','reading','history','saving'].i
 function showSync(){
   const {phase,cooldown}=data.sync;
   progress.dataset.state=phase;
-  progress.textContent=messages[phase]||'Status onbekend';
+  const percent=phase==='queued'?0:data.sync.percent;
+  const suffix=Number.isInteger(percent)?' · '+percent+'%':'';
+  progress.textContent=(messages[phase]||'Status onbekend')+suffix;
   syncButton.disabled=posting||busy()||cooldown>0||phase==='retry'||phase==='login_error';
   syncButton.setAttribute('aria-busy',String(posting||busy()));
   syncButton.title=posting||busy()?'Bezig met ophalen':cooldown>0?'Even wachten voor opnieuw ophalen':'Ophalen';
@@ -458,8 +460,8 @@ async function refresh(){
     }catch(error){data=before;showSync();render();throw error}
     network.textContent='';attempt=0;
     delay=busy()?5000:data.sync.cooldown?5000:data.sync.phase==='retry'?10000:60000;
-    if(archive && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')))delay=15000;
-    if(archive && !busy() && (!data.sync.cooldown || before.sync.phase!==next.sync.phase))
+    if(archive && !busy() && next.meters.some(m=>m.backfill?.startsWith('Historie aanvullen')))delay=15000;
+    if(archive && !busy() && (delay===15000 || !data.sync.cooldown || before.sync.phase!==next.sync.phase))
       await choose(last,count,true);
   }catch{
     if(current!==controller || seq!==request)return;

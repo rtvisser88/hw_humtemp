@@ -26,6 +26,29 @@ class BackfillTests(unittest.TestCase):
         self.main=Mock()
         self.main.context.new_page.return_value.url=b.URL
 
+    def test_progress(self):
+        sync=b.sync
+        sync.begin()
+        sync.phase="reading"
+        sync.plan(5)
+        self.assertEqual(sync.snapshot()["percent"],0)
+        with patch.object(self.m,"read_recent",return_value={}),patch.object(self.m,"scan_day"):
+            self.m.collect(None,self.today,False,({},{}))
+            self.assertEqual(sync.snapshot()["percent"],40)
+            sync.phase="history"
+            self.m.collect(None,self.today-timedelta(days=1),True,({},{}))
+            self.assertEqual(sync.snapshot()["percent"],80)
+        sync.advance()
+        self.assertLess(sync.snapshot()["percent"],100)
+        with patch.object(b,"INTERVAL",300,create=True):
+            sync.finish([Mock(outcome="ok")])
+            self.assertEqual(sync.snapshot()["percent"],100)
+            sync.request()
+            self.assertEqual(sync.snapshot()["percent"],0)
+            sync.begin()
+            sync.finish([])
+            self.assertIsNone(sync.snapshot()["percent"])
+
     def test_screenshot(self):
         points=b.parse_points(["za 19 dec. 09:25\n20,0°","Sat, Dec 19 09:30 20.1 °C"],
                               "temperature",self.day,None,self.now)
@@ -73,6 +96,7 @@ class BackfillTests(unittest.TestCase):
             self.assertEqual(len(self.db.series(self.today,7)),5)
             self.assertEqual(len(self.db.series(self.today,30)),6)
             self.assertIn("dag 8",self.m.backfill)
+            self.assertIn("23%",self.m.backfill)
             self.assertTrue(login.call_args.kwargs["existing_only"])
             send.assert_not_called()
 
@@ -99,7 +123,7 @@ class BackfillTests(unittest.TestCase):
             self.job.run(self.main,(self.m,),300)
             self.assertEqual(missing.call_args.args[0],self.today-timedelta(days=29))
             self.main.context.new_page.assert_not_called()
-            self.assertEqual(self.m.backfill,"")
+            self.assertIn("100%",self.m.backfill)
 
     def test_manual_interrupt(self):
         b.sync.wake.set()
