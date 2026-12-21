@@ -1,3 +1,7 @@
+# 0.3.3
+
+- Compacte mobiele weergave zonder dubbele titel of losse veeg- en zoomuitleg. Tik op de datumregel voor de kalender en periode. CSV-export staat onder de grafieken.
+
 # 0.3.2
 
 - De meternaam staat boven het verkorte ID. De CSV-links passen zich aan de schermbreedte aan.
