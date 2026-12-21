@@ -1,3 +1,9 @@
+# 0.1.9
+
+- Interactieve grafieken voor vandaag en gisteren per meter. Veeg om beide waarden af te lezen en zoom met twee vingers of de knoppen.
+- Lokale meetpunten vervangen de schermafbeeldingen. De pagina ververst elke minuut en laat ontbrekende metingen open.
+- Bestaande instellingen, MQTT-identiteiten en daghistorie blijven bruikbaar.
+
 # 0.1.8
 
 - Optie **Alle meters** voor automatische detectie binnen één woningoverzicht.

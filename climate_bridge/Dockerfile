@@ -4,6 +4,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-cer
     && pip install --no-cache-dir playwright==1.55.0 paho-mqtt==2.1.0 \
     && useradd --create-home --uid 10001 climate
 WORKDIR /app
-COPY bridge.py logo.png dashboard.yaml ./
+COPY charts.html bridge.py logo.png dashboard.yaml ./
 RUN python -m py_compile bridge.py
 CMD ["python", "-u", "bridge.py"]

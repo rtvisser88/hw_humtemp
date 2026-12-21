@@ -1,10 +1,14 @@
-# Climate Bridge 0.1.8
+# Climate Bridge 0.1.9
 
 ![Climate Bridge](climate_bridge/icon.png)
 
 Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temperatuur en luchtvochtigheid. Chromium leest de zichtbare daggrafieken op hwenergy.app. De app kan actuele waarden en de gevonden meetpunten van gisteren en vandaag via MQTT aanbieden.
 
 > **Disclaimer** — Climate Bridge is een onafhankelijk hobbyproject voor privégebruik. Voor commerciële exploitatie van HomeWizard-producten of -diensten is [schriftelijke toestemming van HomeWizard](https://www.homewizard.com/nl/gebruikersovereenkomst/) vereist. Gebruik is op eigen risico. De maker sluit aansprakelijkheid uit voor zover de wet dat toestaat.
+
+## Interactieve grafieken
+
+Open de webinterface en kies vandaag of gisteren. Veeg over een grafiek om temperatuur en luchtvochtigheid tegelijk af te lezen. Zoom met twee vingers of de knoppen. De grafieken gebruiken de lokale metingen en werken zonder MQTT en HACS.
 
 ## Meerdere meters
 

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Climate Bridge</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:860px;background:#0d1721;color:#f4f9fc;padding:18px 14px 36px;font:16px/1.45 system-ui;font-variant-numeric:tabular-nums;color-scheme:dark}
+header,nav,.row,.stats{display:flex;align-items:center;justify-content:space-between;gap:6px}
+h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:16px;font-weight:600}
+header img{width:53px;border-radius:14px}
+small,summary{color:#7edcff;font-size:14px}p,footer,.stats,time{color:#abc0d0;font-size:13px}
+nav{margin:18px 0 8px}button{background:#203243;color:inherit;border:0;border-radius:12px;min-width:42px;height:42px;font:600 14px system-ui;cursor:pointer}
+nav button:nth-child(-n+2){flex:1}
+button[aria-pressed=true]{background:#8adfff;color:#08212e}
+button:disabled{opacity:.42}
+article{margin-top:22px}article>small{font-size:17px;font-weight:600}
+section{margin:10px 0 16px;padding:14px;background:#182735;border:1px solid #293d4d;border-radius:18px}
+strong{font-size:25px;line-height:1.3}
+canvas{display:block;width:100%;height:182px;touch-action:pan-y;cursor:crosshair;outline-offset:2px}
+.stats{border-top:1px solid #334455;padding-top:9px;font-size:12px}
+summary{cursor:pointer;padding-top:10px}textarea{width:100%;background:#101820;padding:8px}
+#status{color:#ffce85}footer{margin-top:20px}
+@media(max-width:365px){body{padding:10px}section{padding:10px}.stats{font-size:11px}button{min-width:37px}}
+</style>
+<header><div><h1>Climate Bridge</h1><p id="date"></p></div><img alt="" src="data:image/png;base64,@@LOGO@@"></header>
+<nav aria-label="Dag en vergroting">
+<button>Gisteren</button><button>Vandaag</button><button aria-label="Uitzoomen">−</button>
+<button aria-label="Hele dag">24 u</button><button aria-label="Inzoomen">+</button>
+</nav>
+<p>Veeg over de grafiek voor de meetwaarden. Zoom met twee vingers of met + en −.</p>
+<p id="status" role="status"></p>
+<main>@@PANELS@@</main>
+<footer>HomeWizard Energy Web · Climate Bridge 0.1.9</footer>
+<script>
+'use strict';
+let data=@@DATA@@;
+const buttons=document.querySelectorAll('nav button');
+const statusLine=document.querySelector('#status');
+const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let day=1, start=0, span=1440, focusView=null;
+const views=[];
+const left=6, right=42;
+function fraction(canvas,x){
+  const r=canvas.getBoundingClientRect();
+  return clamp((x-r.left-left)/(r.width-left-right),0,1);
+}
+function zoom(width,anchor,ratio){
+  span=clamp(Math.round(width/5)*5,60,1440);
+  start=clamp(Math.round((anchor-span*ratio)/5)*5,0,1440-span);
+  render();
+}
+function select(view,minute){
+  focusView=view;
+  view.minute=clamp(5*Math.round(minute/5),0,1435);
+  if(view.minute<start || view.minute>start+span)
+    start=clamp(Math.round((view.minute-span/2)/5)*5,0,1440-span);
+  render();
+}
+function controls(canvas,view){
+  let drag=false,pinch=null;
+  function point(x){select(view,start+span*fraction(canvas,x))}
+  canvas.onpointerdown=e=>{
+    if(e.pointerType==='touch')return;
+    drag=true;canvas.setPointerCapture(e.pointerId);point(e.clientX);
+  };
+  canvas.onpointermove=e=>{if(drag)point(e.clientX)};
+  canvas.onlostpointercapture=()=>drag=false;
+  const distance=t=>Math.max(1,Math.hypot(t[1].clientX-t[0].clientX,t[1].clientY-t[0].clientY));
+  const center=t=>fraction(canvas,(t[0].clientX+t[1].clientX)/2);
+  canvas.ontouchstart=e=>{
+    const t=e.touches;
+    if(t.length===2){
+      e.preventDefault();
+      pinch={width:span,dist:distance(t),anchor:start+span*center(t)};
+    }else if(t.length===1)point(t[0].clientX);
+  };
+  canvas.ontouchmove=e=>{
+    const t=e.touches;
+    if(t.length===2 && pinch){
+      e.preventDefault();zoom(pinch.width*pinch.dist/distance(t),pinch.anchor,center(t));
+    }else if(!pinch && t.length===1)point(t[0].clientX);
+  };
+  canvas.ontouchend=canvas.ontouchcancel=e=>{if(!e.touches.length)pinch=null};
+  canvas.onkeydown=e=>{
+    const m=view.minute??view.latest??0;
+    const dest={ArrowLeft:m-5,ArrowRight:m+5,Home:0,End:1435}[e.key];
+    if(dest!==undefined){e.preventDefault();select(view,dest)}
+  };
+}
+function draw(plot,rows,minute){
+  const {canvas,index,color,unit,box}=plot;
+  const values=rows.filter(r=>r[index]!==null);
+  const fmt=v=>v==null?'—':v.toFixed(index===1?1:0).replace('.',',')+unit;
+  const value=rows.find(r=>r[0]===minute)?.[index];
+  box.querySelector('strong').textContent=fmt(value);
+  box.querySelector('time').textContent=minute==null?'':clock(minute);
+  canvas.setAttribute('aria-valuenow',minute??0);
+  canvas.setAttribute('aria-valuetext',minute==null?'Geen metingen':clock(minute)+' '+fmt(value));
+  const w=canvas.clientWidth,h=canvas.clientHeight,scale=window.devicePixelRatio||1;
+  canvas.width=w*scale;canvas.height=h*scale;
+  const c=canvas.getContext('2d');
+  c.scale(scale,scale);c.font='12px system-ui';c.fillStyle='#b4c8d6';
+  const stats=box.querySelector('.stats');
+  if(!values.length){
+    stats.textContent='Geen meetpunten';
+    c.fillText('Nog geen metingen voor deze dag',left,h/2);return;
+  }
+  const numbers=values.map(r=>r[index]);
+  const min=Math.min(...numbers),max=Math.max(...numbers);
+  const mean=numbers.reduce((a,b)=>a+b,0)/numbers.length;
+  stats.replaceChildren(...['Min '+fmt(min),'Gem. '+fmt(mean),'Max '+fmt(max)].map(s=>{
+    const el=document.createElement('span');el.textContent=s;return el;
+  }));
+  const step=Math.max(1,Math.ceil((max-min)* (index===1?10:1)/4))/(index===1?10:1);
+  const low=Math.floor(min/step)*step-step;
+  const high=Math.ceil(max/step)*step+step;
+  const end=w-right,bottom=h-30;
+  const x=m=>left+(m-start)*(end-left)/span;
+  const y=v=>bottom-(v-low)*(bottom-14)/(high-low);
+  function line(a,b,d,e,col,dash=[]){
+    c.beginPath();c.setLineDash(dash);c.moveTo(a,b);c.lineTo(d,e);c.strokeStyle=col;c.stroke();c.setLineDash([]);
+  }
+  for(let v=low;v<=high+0.001;v+=step){
+    line(left,y(v),end,y(v),'#324452');
+    c.fillText((Math.abs(v)<0.001?0:v).toFixed(index===1?1:0).replace('.',','),end+5,y(v)+4);
+  }
+  const ticks=w<450?4:6;
+  for(let i=0;i<=ticks;i++){
+    const m=Math.round(start+span*i/ticks);
+    c.textAlign=i===0?'left':'center';c.fillText(clock(m),x(m),h-9);
+  }
+  c.save();c.beginPath();c.rect(left-3,0,end-left+6,bottom+4);c.clip();
+  line(left,y(min),end,y(min),'#71cbff',[2,4]);
+  line(left,y(max),end,y(max),'#ff7098',[2,4]);
+  c.lineWidth=2.3;c.lineJoin='round';c.strokeStyle=color;c.fillStyle=color;
+  let previous=null;
+  for(const [m,...pair] of values){
+    const v=pair[index-1];
+    if(previous && m-previous[0]===5)line(x(previous[0]),y(previous[1]),x(m),y(v),color);
+    c.beginPath();c.arc(x(m),y(v),1.45,0,Math.PI*2);c.fill();
+    previous=[m,v];
+  }
+  if(minute!=null){
+    c.lineWidth=1;line(x(minute),6,x(minute),bottom+3,'#e1f3fc');
+    if(value!=null){
+      c.beginPath();c.arc(x(minute),y(value),4,0,Math.PI*2);c.fill();c.stroke();
+    }
+  }
+  c.restore();
+}
+document.querySelectorAll('.plots').forEach(container=>{
+  const view={minute:null,plots:[]};views.push(view);
+  for(const [index,name,color,unit] of [[1,'Temperatuur','#ff963c',' °C'],[2,'Luchtvochtigheid','#43c6ff','%']]){
+    const box=document.createElement('section');
+    box.innerHTML='<div class="row"><h2>'+name+'</h2><time></time></div><strong style="color:'+color+'"></strong><canvas tabindex="0" role="slider" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="1435"></canvas><div class="stats"></div>';
+    container.append(box);
+    const canvas=box.querySelector('canvas');
+    controls(canvas,view);view.plots.push({index,box,canvas,color,unit});
+  }
+});
+function render(){
+  document.querySelector('#date').textContent=data.days[day].split('-').reverse().join('-')+' · '+clock(start)+' – '+clock(start+span);
+  buttons.forEach((b,i)=>{if(i<2)b.setAttribute('aria-pressed',String(i===day))});
+  buttons[2].disabled=span===1440;buttons[4].disabled=span===60;
+  if(!views.length)statusLine.textContent='Wachten op de eerste meter…';
+  views.forEach((v,i)=>{
+    const rows=data.meters[i].series[day];
+    v.latest=rows.at(-1)?.[0];
+    for(const plot of v.plots)draw(plot,rows,v.minute??v.latest);
+  });
+}
+buttons.forEach((b,i)=>b.onclick=()=>{
+  if(i<2 || i===3){
+    if(i<2)day=i;
+    views.forEach(v=>v.minute=null);zoom(1440,0,0);
+  }else{
+    const anchor=focusView?.minute??views[0]?.latest??720;
+    zoom(span*(i===2?2:0.5),anchor,0.5);
+  }
+});
+async function refresh(){
+  if(document.hidden)return;
+  try{
+    const response=await fetch('?data',{cache:'no-store'});
+    if(!response.ok)throw Error();
+    const next=await response.json();
+    if(next.days[1]!==data.days[1] || JSON.stringify(next.meters.map(m=>m.label))!==JSON.stringify(data.meters.map(m=>m.label))){
+      location.reload();return;
+    }
+    data=next;statusLine.textContent='';render();
+  }catch{statusLine.textContent='Verversen mislukt. De laatste gegevens blijven zichtbaar.'}
+}
+render();window.addEventListener('resize',render);
+document.addEventListener('visibilitychange',refresh);setInterval(refresh,60000);
+</script>
+</html>
