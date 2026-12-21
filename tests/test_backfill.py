@@ -58,6 +58,24 @@ class BackfillTests(unittest.TestCase):
         for label in ["Gisteren","Today","zo 19 dec.","za 12 dec.","19 dec 2025","04/03",""]:
             self.assertFalse(b.parse_points([label+" 09:25 63%"],"humidity",self.day,None,self.now))
 
+    def test_two_letter_weekdays_in_archive(self):
+        # Synthetic measurements, with the two-letter tooltip labels used by Energy Web.
+        for i, label in enumerate("Mo Tu We Th Fr Sa Su".split()):
+            day = self.today - timedelta(days=14-i)
+            prefix = f"{label} {day.day} Dec 09:25\n"
+            for kind, raw in [("temperature", "21.5°"), ("humidity", f"{50+i}%")]:
+                points = b.parse_points([prefix+raw], kind, day, None, self.now)
+                self.assertEqual(len(points), 1)
+                values = {int(t.timestamp()*1000):v for t,v in points.items()}
+                self.db.write({str(day):{kind:values}}, fill_only=True)
+        self.assertEqual(self.db.series(day,7),
+                         [[i*1440+565,21.5,50+i] for i in range(7)])
+
+    def test_short_weekday_must_match_date(self):
+        for label in "Mo Tu We Th Fr Su".split():
+            self.assertFalse(b.parse_points([label+" 19 Dec 09:25 55%"],
+                                            "humidity", self.day, None, self.now))
+
     def test_boundary(self):
         self.assertTrue(b.dated_label("Thu, 31 Dec 2026",datetime(2026,12,31).date()))
         self.assertFalse(b.dated_label("Thu, 31 Dec 2026",datetime(2025,12,31).date()))

@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.9
+# Climate Bridge 0.3.10
 
 Open **Sync** naast de verversknop. Tijdens het ophalen zie je het percentage afgehandelde taken. De aparte voortgangsbalk voor de laatste 30 dagen telt alleen dagen met zowel temperatuur als luchtvochtigheid. Ook gedeeltelijk gevulde dagen tellen mee. De teller kan onder 100% blijven als de meter later in gebruik is genomen.
 

@@ -1,3 +1,8 @@
+# 0.3.10
+
+- De archiefscan herkent Engelse weekdagen met twee letters in de grafieken voor temperatuur en luchtvochtigheid. De weekdag moet overeenkomen met de gevraagde datum.
+- Na de update controleert de app de afgelopen 30 dagen opnieuw en vult ontbrekende metingen aan. Je instellingen en bestaande meetwaarden blijven behouden.
+
 # 0.3.9
 
 - De historiescan krijgt voorrang. Automatische en handmatige uitlezingen wachten tot de scan klaar is of pauzeert.

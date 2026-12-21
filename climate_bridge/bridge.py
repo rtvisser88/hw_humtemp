@@ -194,9 +194,9 @@ def best_pair(temp,vocht,nu,oud=None):
 MONTHS = ("jan januari january", "feb februari february", "mrt maart mar march",
           "apr april", "mei may", "jun juni june", "jul juli july", "aug augustus august",
           "sep sept september", "okt oktober oct october", "nov november", "dec december")
-WEEKDAYS = ("ma maandag mon monday", "di dinsdag tue tues tuesday", "wo woensdag wed wednesday",
-            "do donderdag thu thur thurs thursday", "vr vrijdag fri friday",
-            "za zaterdag sat saturday", "zo zondag sun sunday")
+WEEKDAYS = ("ma maandag mon monday mo", "di dinsdag tue tues tuesday tu", "wo woensdag wed wednesday we",
+            "do donderdag thu thur thurs thursday th", "vr vrijdag fri friday fr",
+            "za zaterdag sat saturday sa", "zo zondag sun sunday su")
 
 
 def dated_label(label, day):
@@ -1172,7 +1172,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.9')
+    print('Climate Bridge 0.3.10')
     warn_transport(cfg)
     known = {}
     primary = primary_id()

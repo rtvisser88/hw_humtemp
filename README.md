@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.9
+# Climate Bridge 0.3.10
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,11 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.10
+
+- De archiefscan herkent Engelse weekdagen met twee letters in de grafieken voor temperatuur en luchtvochtigheid. De weekdag moet overeenkomen met de gevraagde datum.
+- Na de update controleert de app de afgelopen 30 dagen opnieuw en vult ontbrekende metingen aan. Je instellingen en bestaande meetwaarden blijven behouden.
 
 ## Nieuw in 0.3.9
 
