@@ -17,11 +17,11 @@ from unittest.mock import Mock, MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "climate_bridge"))
 import bridge as b
 
-KEY = "abcdef123456"
+METER_ID = "abcdef123456"
 OPTIONS = dict(hw_user="demo@example.invalid", hw_password="fake-account-value",
                mqtt_user="fake-publisher", mqtt_password="fake-mqtt-value",
-               device_name="Ruimte X", publish=True, device_id=KEY)
-PROFILE = dict(id=KEY, name="Test", base="old/room", entity="sensor.existing",
+               device_name="Ruimte X", publish=True, device_id=METER_ID)
+PROFILE = dict(id=METER_ID, name="Test", base="old/room", entity="sensor.existing",
                uids=dict(temperature="old_temp", humidity="old_hum"),
                topics=dict(temperature="sensor/t/config", humidity="sensor/h/config"))
 
@@ -101,7 +101,7 @@ class Local(unittest.TestCase):
         b.legacy = {}
         b.INTERVAL = 300
         b.MAX_AGE = 5400
-        self.m = b.Meter(KEY, True)
+        self.m = b.Meter(METER_ID, True)
         self.enterContext(patch.object(b, "active", (self.m,)))
         self.now = datetime.now(b.TZ).replace(microsecond=0)
 
@@ -143,7 +143,7 @@ class Local(unittest.TestCase):
         with redirect_stdout(buf), patch.object(b.Meter, "publish"), patch.object(b, "send"):
             self.m.report(({self.now: 19.87}, {self.now: 66.61}), self.now.date())
         self.assertIn("MQTT verzonden",buf.getvalue())
-        for value in ["19.87","66.61",KEY[-6:],self.m.name,self.m.entity,self.now.isoformat()]:
+        for value in ["19.87","66.61",METER_ID[-6:],self.m.name,self.m.entity,self.now.isoformat()]:
             self.assertNotIn(value,buf.getvalue())
 
     def test_exception_text_hidden(self):
@@ -168,7 +168,7 @@ class Local(unittest.TestCase):
     def test_malformed_database_is_preserved(self):
         self.m.archive.path.write_bytes(b"damaged database fixture")
         old = self.m.archive.path.read_bytes()
-        m = b.Meter(KEY, True)
+        m = b.Meter(METER_ID, True)
         self.assertFalse(m.archive_save())
         self.assertEqual(m.archive.path.read_bytes(),old)
         self.assertIsNotNone(m.finish({self.now:21},{self.now:65},self.now.date()))
@@ -188,7 +188,7 @@ class Local(unittest.TestCase):
     def test_permissions_upgrade(self):
         self.m.cache.chmod(0o755)
         self.m.archive.path.chmod(0o644)
-        m = b.Meter(KEY,True)
+        m = b.Meter(METER_ID,True)
         self.assertEqual(m.cache.stat().st_mode & 0o777,0o700)
         self.assertEqual(m.archive.path.stat().st_mode & 0o777,0o600)
 
@@ -198,7 +198,7 @@ class Local(unittest.TestCase):
         dest.write_text("unchanged")
         (self.m.cache/"klimaat-link").symlink_to(dest)
         with self.assertRaises(OSError):
-            b.Meter(KEY,True)
+            b.Meter(METER_ID,True)
         self.assertEqual(dest.read_text(),"unchanged")
 
     def test_upgrade_020_archive_and_mqtt(self):
@@ -206,11 +206,11 @@ class Local(unittest.TestCase):
         self.m.archive.path.unlink()
         past = self.now - timedelta(days=40)
         with closing(sqlite3.connect(self.m.archive.path)) as db, db:
-            db.execute("CREATE TABLE samples(stamp INTEGER PRIMARY KEY,temperature REAL,humidity REAL)")
+            db.execute("CREATE TABLE samples(stamp INTEGER PRIMARY METER_ID,temperature REAL,humidity REAL)")
             db.execute("INSERT INTO samples VALUES(?,?,?)",(int(past.timestamp()*1000),17,62))
         self.m.latest_file.write_text(json.dumps([self.now.isoformat(),21,60]))
         b.legacy = PROFILE
-        m = b.Meter(KEY,True)
+        m = b.Meter(METER_ID,True)
         self.assertEqual(m.archive.series(past.date(),1)[0][1:],[17,62])
         self.assertEqual(m.archive.series(self.now.date(),1)[0][1:],[21,60])
         with patch.object(b,"send") as send,patch.object(b.time,"sleep"):
@@ -353,7 +353,7 @@ class Startup(unittest.TestCase):
             b.main()
         self.login.assert_called_once()
         self.assertEqual(b.cfg["history_entity"],PROFILE["entity"])
-        self.assertEqual(b.primary_id(),KEY)
+        self.assertEqual(b.primary_id(),METER_ID)
 
     def test_wrong_meter_stops_before_browser(self):
         self.options.write_text(json.dumps(dict(OPTIONS,migration_profile=encode(PROFILE),

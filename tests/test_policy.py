@@ -39,7 +39,11 @@ class DashboardPolicy(unittest.TestCase):
             page.locator("textarea").first.tap()
             self.assertTrue(page.locator("textarea").first.evaluate("t=>t.selectionEnd===t.value.length"))
             page.locator("#period").select_option("30")
-            page.wait_for_function("count===30",timeout=5000)
+            for _ in range(100):
+                if page.evaluate("count") == 30:
+                    break
+                page.wait_for_timeout(50)
+            self.assertEqual(page.evaluate("count"), 30)
             page.evaluate("refresh()")
             self.assertEqual(page.evaluate("window.violations"),[])
             self.assertEqual(errors,[])
