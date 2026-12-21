@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.3
+# Climate Bridge 0.3.4
 
 Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWizard-meters in Home Assistant bekijken. De app leest de grafieken op HomeWizard Energy Web uit. De interne webinterface toont interactieve grafieken uit het lokale archief. Met MQTT krijgt elke meter naast temperatuur, vochtigheid en daghistorie ook berekende waarden en meetstatus.
 
@@ -13,7 +13,7 @@ Met deze app kun je de temperatuur en luchtvochtigheid van één of meer HomeWiz
 
 Tik op **Vandaag** om weer de nieuwste meting te volgen. Met **+** en **−** verander je het tijdvenster tussen één en 24 uur. Bij meerdere dagen opent **24 u** de geselecteerde dag.
 
-**Ophalen** laat de app de grafieken van vandaag opnieuw uitlezen. Tijdens een uitlezing en tot 60 seconden na een handmatige aanvraag is de knop uitgeschakeld. HomeWizard bepaalt wanneer nieuwe metingen beschikbaar zijn. Een geslaagde synchronisatie kan dus dezelfde meettijd opleveren.
+De ronde pijl **Ophalen** laat de app de grafieken van vandaag opnieuw uitlezen. Tijdens een uitlezing en tot 60 seconden na een handmatige aanvraag is de knop uitgeschakeld. HomeWizard bepaalt wanneer nieuwe metingen beschikbaar zijn. Een geslaagde synchronisatie kan dus dezelfde meettijd opleveren.
 
 Als de webinterface de app niet bereikt, probeert ze na 30 seconden opnieuw verbinding te maken. Controleer bij aanhoudende problemen het logboek.
 
@@ -112,7 +112,7 @@ De stippellijnen markeren minimum en maximum. Het gemiddelde gebruikt alle gevon
 1. Open **Instellingen → Apparaten & diensten → MQTT → Apparaten** en zoek de ingestelde apparaatnaam. Controleer **Temperatuur**, **Luchtvochtigheid** en **Daghistorie**. Zet daarna desgewenst automatisch starten voor Climate Bridge aan.
 2. De waarde van Daghistorie is het totale aantal gevonden punten van beide reeksen. Onder **Ontwikkelaarshulpmiddelen → Toestanden** vind je bij die sensor de attributen `temperature` en `humidity`. De tijdstippen zijn uitgedrukt in milliseconden sinds 1970. De gewone geschiedenis van de twee actuele sensoren begint bij ontvangst.
 3. Voor de optionele grafieken op je eigen dashboard installeer je [HACS](https://www.hacs.xyz/docs/use/download/download/) als het nog ontbreekt. Zoek binnen HACS naar **ApexCharts Card**, download de kaart en vernieuw je browser of sluit de mobiele app en open hem opnieuw.
-4. Open de webinterface van Climate Bridge. Klap **Dashboardkaart** open en kopieer de YAML. Kies op je eigen dashboard **Bewerken → Kaart toevoegen → Handmatig**, plak de YAML en sla op. Controleer in beide reeksen de entiteits-ID. Bij een eerder hernoemde sensor kan deze afwijken van de voorgestelde ID.
+4. Open de webinterface van Climate Bridge. Tik rechtsboven op het tandwiel naast de ronde ververspijl. Klap bij de juiste meter **Dashboardkaart** open en kopieer de YAML. Kies op je eigen dashboard **Bewerken → Kaart toevoegen → Handmatig**, plak de YAML en sla op. Controleer in beide reeksen de entiteits-ID. Bij een eerder hernoemde sensor kan deze afwijken van de voorgestelde ID.
 5. De tijdas begint gisteren om middernacht en beslaat 48 uur. Het resterende deel van vandaag is leeg. Rond een klokwisseling kan de tijdas een uur afwijken. Dubbelzinnige lokale tijden worden overgeslagen. De app tekent alleen gevonden punten. Een volledige dag met metingen om de vijf minuten heeft normaal 288 punten per reeks.
 
 ## Alle opties
