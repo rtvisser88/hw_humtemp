@@ -93,7 +93,7 @@ class ArchiveTests(unittest.TestCase):
             else:
                 r.fulfill(content_type="text/html; charset=utf-8", body=html)
         with b.sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+            browser = pw.chromium.launch(executable_path=b.CHROMIUM)
             page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
             page.route("**/*", route)
             page.goto("http://test.invalid/ingress/")

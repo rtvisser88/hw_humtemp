@@ -31,6 +31,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+      - name: Check full history on push, including historical fingerprints
+        if: github.event_name == 'push'
+        run: /tmp/gitleaks-*/gitleaks git --redact --log-opts="HEAD" .
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -38,7 +41,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - run: docker build -t climate-test climate_bridge
+      - run: docker build --pull -t climate-test climate_bridge
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: climate-test

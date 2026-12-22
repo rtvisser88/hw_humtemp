@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
 DEFAULTS = {'all_meters': False, 'hw_user': '', 'hw_password': '', 'device_id': '', 'device_name': 'Klimaat', 'device_model': 'HWE-TMP-11', 'timezone': 'Europe/Amsterdam', 'interval_seconds': 300, 'max_age_minutes': 90, 'scan_minutes': 30, 'publish': False, 'mqtt_host': 'core-mosquitto', 'mqtt_port': 1883, 'mqtt_tls': False, 'mqtt_user': '', 'mqtt_password': '', 'mqtt_base': '', 'discovery_prefix': 'homeassistant', 'history_entity': '', 'migration_profile': ''}
+CHROMIUM = "/usr/bin/chromium-headless-shell"
 URL = "https://hwenergy.app/"
 FIELDS = {"temperature": ("Temperatuur", "°C"), "humidity": ("Luchtvochtigheid", "%")}
 FRAME = re.compile(r"thermohygrometer_([a-f0-9]{12})_(temperature|humidity)\.html", re.I)
@@ -1172,7 +1173,7 @@ def main():
         os.setgid(u.pw_gid)
         os.setuid(u.pw_uid)
         os.environ['HOME']=u.pw_dir
-    print('Climate Bridge 0.3.10')
+    print('Climate Bridge 0.3.11')
     warn_transport(cfg)
     known = {}
     primary = primary_id()
@@ -1181,7 +1182,7 @@ def main():
     except OSError:
         print('Webinterface kon niet starten')
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'],
+        browser=pw.chromium.launch(executable_path=CHROMIUM,args=['--disable-dev-shm-usage'],
                                    env={k: os.environ[k] for k in ("PATH","HOME","LANG","TZ","TMPDIR") if k in os.environ})
         page=open_dashboard(browser)
         backfill = Backfill()

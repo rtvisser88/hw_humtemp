@@ -222,7 +222,7 @@ class BackfillTests(unittest.TestCase):
 
     def test_browser_archive_in_dashboard_context(self):
         with b.sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path="/usr/bin/chromium")
+            browser=pw.chromium.launch(executable_path=b.CHROMIUM)
             page=b.open_dashboard(browser)
             page.context.route("**/*",lambda route:route.fulfill(
                 content_type="text/html",body='<div id="homeSelect">Home</div><iframe src="/thermohygrometer_test.html"></iframe>'
@@ -273,7 +273,7 @@ class BackfillTests(unittest.TestCase):
 
     def test_browser_previous(self):
         with b.sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path="/usr/bin/chromium")
+            browser=pw.chromium.launch(executable_path=b.CHROMIUM)
             page=browser.new_page()
             page.set_content("""<div style="width:300px;display:flex;justify-content:space-between">
               <button onclick="document.querySelector('span').textContent='vr 18 dec.'">‹</button>

@@ -1,4 +1,4 @@
-# Climate Bridge 0.3.10
+# Climate Bridge 0.3.11
 
 ![Climate Bridge](climate_bridge/icon.png)
 
@@ -9,6 +9,12 @@ Onafhankelijke Home Assistant-app voor één of meer HomeWizard-meters voor temp
 ## Beveiliging en privacy
 
 Lees [privacy](PRIVACY.md), [veilig melden](SECURITY.md) en [beveiligingsgrenzen](THREAT_MODEL.md). Deel geen inloggegevens, back-ups of overstapcodes in issues.
+
+## Nieuw in 0.3.11
+
+- Climate Bridge blijft op Debian 13 en gebruikt Chromium Headless Shell voor het uitlezen van grafieken. De build controleert de browser en Python-afhankelijkheden.
+- De controle op gelekte sleutels maakt één extra uitzondering voor een fictief meter-ID in een specifieke historische testregel. De containerscan blijft alle hoge en kritieke bevindingen melden.
+- De update vereist geen nieuwe instellingen. De opgeslagen historie blijft behouden.
 
 ## Nieuw in 0.3.10
 

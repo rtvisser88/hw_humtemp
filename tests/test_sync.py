@@ -145,7 +145,7 @@ class Synchronization(unittest.TestCase):
             r.fulfill(headers=dict(a.args for a in req.send_header.call_args_list),
                       body=req.wfile.write.call_args.args[0])
         with b.sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path="/usr/bin/chromium")
+            browser=pw.chromium.launch(executable_path=b.CHROMIUM)
             page=browser.new_page(has_touch=True,is_mobile=True)
             page.set_default_timeout(5000)
             errors=[]

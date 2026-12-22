@@ -1,3 +1,9 @@
+# 0.3.11
+
+- Climate Bridge blijft op Debian 13 en gebruikt Chromium Headless Shell voor het uitlezen van grafieken. De build controleert de browser en Python-afhankelijkheden.
+- De controle op gelekte sleutels maakt één extra uitzondering voor een fictief meter-ID in een specifieke historische testregel. De containerscan blijft alle hoge en kritieke bevindingen melden.
+- De update vereist geen nieuwe instellingen. De opgeslagen historie blijft behouden.
+
 # 0.3.10
 
 - De archiefscan herkent Engelse weekdagen met twee letters in de grafieken voor temperatuur en luchtvochtigheid. De weekdag moet overeenkomen met de gevraagde datum.
