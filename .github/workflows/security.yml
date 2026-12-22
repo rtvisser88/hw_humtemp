@@ -33,7 +33,7 @@ jobs:
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
       - name: Check full history on push, including historical fingerprints
         if: github.event_name == 'push'
-        run: /tmp/gitleaks-*/gitleaks git --redact --log-opts="HEAD" .
+        run: /tmp/gitleaks-*/gitleaks git --redact --log-opts="--all" .
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20

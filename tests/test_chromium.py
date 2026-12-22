@@ -19,7 +19,7 @@ class BrowserTest(unittest.TestCase):
         keys=['000001000001','000002000002']
         with tempfile.TemporaryDirectory() as d,b.sync_playwright() as pw:
             b.ROOT=Path(d)
-            browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--disable-dev-shm-usage'])
+            browser=pw.chromium.launch(executable_path=b.CHROMIUM,args=['--disable-dev-shm-usage'])
             page=browser.new_page()
             def mock(route):
                 url=route.request.url
