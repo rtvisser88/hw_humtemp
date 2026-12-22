@@ -62,7 +62,7 @@ class Charts(unittest.TestCase):
     def test_mobile(self):
         data = b.chart_data([self.m])
         with b.sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+            browser = pw.chromium.launch(executable_path=b.CHROMIUM)
             page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))

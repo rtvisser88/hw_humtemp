@@ -23,7 +23,7 @@ class DashboardPolicy(unittest.TestCase):
             start = datetime.combine(yesterday,datetime.min.time(),tzinfo=b.TZ)
             points = [start+timedelta(minutes=i*5) for i in range(13)]
             meter.save_history(b.local_date(),dict.fromkeys(points,19.9),dict.fromkeys(points,66))
-            browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+            browser = pw.chromium.launch(executable_path=b.CHROMIUM)
             page = browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
