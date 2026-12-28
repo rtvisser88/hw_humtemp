@@ -1,4 +1,4 @@
-FROM python:3.12-slim-trixie
+FROM python:3.15-slim-trixie
 COPY requirements.txt /tmp/requirements.txt
 RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends chromium-headless-shell ca-certificates fonts-liberation tzdata \
     && rm -rf /var/lib/apt/lists/* \
